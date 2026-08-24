@@ -111,7 +111,7 @@ td{border-bottom:1px solid var(--border);padding:6px 8px;vertical-align:top}
 </head>
 <body>
 <div class="wrap">
-  <h1>NJV Fulfilment Bill Verification<span class="version">v1.3.0</span></h1>
+  <h1>NJV Fulfilment Bill Verification<span class="version">v1.4.0</span></h1>
   <div class="sub">Verifies the Ninja Van MY fulfilment bill (RM) — invoice reconciliation against the inbound / outbound / storage / VAS detail sheets, outbound and inbound charges against the per-item CBM tier card (mixed-size parcels verified via tier-mix feasibility), daily storage recompute, VAS rates against the card, duplicates, and order coverage against your marketplace exports. Manual/VAS-type outbound lines and consumables not on the card are surfaced for review.</div>
 
   <div class="uploads">
@@ -139,6 +139,12 @@ td{border-bottom:1px solid var(--border);padding:6px 8px;vertical-align:top}
       <div class="file" id="fileShopee">No file selected</div>
       <input type="file" accept=".xlsx,.xls" hidden>
     </div>
+    <div class="drop" id="dropLazada">
+      <h3>Lazada Export <span class="opt">optional</span></h3>
+      <p>Lazada order export .xlsx — matched on orderNumber</p>
+      <div class="file" id="fileLazada">No file selected</div>
+      <input type="file" accept=".xlsx,.xls" hidden>
+    </div>
     <div class="drop" id="dropTiktok">
       <h3>TikTok Export <span class="opt">optional</span></h3>
       <p>TTS OrderSKUList .xlsx — matched on Order ID</p>
@@ -163,7 +169,7 @@ td{border-bottom:1px solid var(--border);padding:6px 8px;vertical-align:top}
 
   <div class="card" id="settingsPanel">
     <h2>Verification rules</h2>
-    <p class="hint">Rules apply on the next run. The contracted rates are not stored in this page — import your settings file once, and they sync to the team via Firebase. Lazada orders are counted but not coverage-checked until its export format is added. Shopify exports must be raw downloads — a CSV opened and re-saved in Excel corrupts the Id column (the tool detects and reports this).</p>
+    <p class="hint">Rules apply on the next run. The contracted rates are not stored in this page — import your settings file once, and they sync to the team via Firebase. Shopify exports must be raw downloads — a CSV opened and re-saved in Excel corrupts the Id column (the tool detects and reports this).</p>
 
     <h3>General</h3>
     <div class="gen-grid">
@@ -655,7 +661,7 @@ const CHECK_META = [
   ['vasUnknown','VAS not on rate card','VAS lines with no matching card entry (consumables, transport, repack\u2026) \u2014 surfaced for review, not counted as issues.'],
   ['manualLines','Manual / VAS-type outbound lines','Outbound lines whose reference is not a marketplace order number (repack, breakbulk, internal refs) \u2014 not rate-verified, listed for review.'],
   ['duplicates','Duplicate orders','Marketplace orders billed on more than one outbound line \u2014 verify split shipment vs double charge.'],
-  ['billedNotInExport','Billed but not in order export','Billed marketplace orders missing from the uploaded export(s). Shopify lines match on Name OR Id across both store exports; corrupted Id columns are detected and reported instead of mass-flagging. Lazada/TikTok/Shopee lines without an export are counted, not flagged.'],
+  ['billedNotInExport','Billed but not in order export','Billed marketplace orders missing from the uploaded export(s). Shopify lines match on Name OR Id across both store exports; corrupted Id columns are detected and reported instead of mass-flagging. Lazada, TikTok and Shopee lines are matched when their export is uploaded; without one they are counted, not flagged.'],
   ['exportNotBilled','Fulfilled but not billed','Fulfilled orders in the uploaded export(s) with no outbound line. If a store is split across 3PLs, orders fulfilled elsewhere will appear here \u2014 review with that in mind.'],
 ];
 
@@ -721,6 +727,24 @@ function parseTiktok(wb){
   return ids;
 }
 
+// Lazada seller-centre export: one row per order item, so de-duplicate by orderNumber.
+// Observed columns: orderNumber (15-digit), status, sellerSku, orderItemId.
+function parseLazada(wb){
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'', raw:true });
+  const byId = new Map();
+  for(const r of rows){
+    const id = String(keyGet(r,'orderNumber') || keyGet(r,'Order Number') || keyGet(r,'Order No.') || '').trim();
+    if(!id) continue;
+    const status = String(keyGet(r,'status') || keyGet(r,'Status') || '').trim();
+    if(!byId.has(id)) byId.set(id, { id, status });
+  }
+  return byId;
+}
+
+// Lazada statuses that mean the parcel has left the warehouse, so NJV should
+// already have billed an outbound line for it.
+const LAZADA_SHIPPED = /delivered|shipped|packed|ready.?to.?ship/i;
+
 function parseShopee(wb){
   const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'', raw:true });
   const byId = new Map();
@@ -767,7 +791,7 @@ function orderKey(s){
   return (base !== s && platformOf(base) !== 'manual') ? base : s;
 }
 
-function runVerification(bill, shopifySG, shopifyMY, shopee, tiktok, settings){
+function runVerification(bill, shopifySG, shopifyMY, shopee, tiktok, lazada, settings){
   const shopExports = [shopifySG, shopifyMY].filter(Boolean);
   const on = settings.enabled, TOL = settings.tolerance;
   const cid = String(settings.customerId).trim();
@@ -904,7 +928,7 @@ function runVerification(bill, shopifySG, shopifyMY, shopee, tiktok, settings){
   // 9/10. Coverage
   const platCounts = { shopee:0, lazada:0, tiktok:0, shopify:0, shopifyId:0 };
   for(const l of mktLines) platCounts[platformOf(l.order)]++;
-  const anyExport = !!(shopExports.length || shopee || tiktok);
+  const anyExport = !!(shopExports.length || shopee || tiktok || lazada);
   const idsUsable = shopExports.length > 0 && shopExports.every(e => !e.idsCorrupted);
   const anyCorrupted = shopExports.some(e => e.idsCorrupted);
   const nameHit = o => shopExports.some(e => e.byName.has(o));
@@ -925,6 +949,8 @@ function runVerification(bill, shopifySG, shopifyMY, shopee, tiktok, settings){
         rows.push({ 'Order':l.order, 'Platform':'Shopee', 'Charged (RM)':l.charge, 'Note':'Not found in the uploaded Shopee export - check export period' }); }
       if(p === 'tiktok' && tiktok && !tiktok.has(orderKey(l.order))){ seen.add(l.order);
         rows.push({ 'Order':l.order, 'Platform':'TikTok', 'Charged (RM)':l.charge, 'Note':'Not found in the uploaded TikTok export - check export period' }); }
+      if(p === 'lazada' && lazada && !lazada.has(orderKey(l.order))){ seen.add(l.order);
+        rows.push({ 'Order':l.order, 'Platform':'Lazada', 'Charged (RM)':l.charge, 'Note':'Not found in the uploaded Lazada export - check export period' }); }
     }
     res.checks.billedNotInExport = rows;
   } else res.checks.billedNotInExport = null;
@@ -950,6 +976,9 @@ function runVerification(bill, shopifySG, shopifyMY, shopee, tiktok, settings){
     if(tiktok) for(const id of tiktok)
       if(!billedSet.has(id))
         rows.push({ 'Order':id, 'Platform':'TikTok', 'Note':'In the TikTok export but no NJV outbound line - the export has no status column, verify whether it shipped via NJV' });
+    if(lazada) for(const o of lazada.values())
+      if(LAZADA_SHIPPED.test(o.status) && !billedSet.has(o.id))
+        rows.push({ 'Order':o.id, 'Platform':'Lazada', 'Status':o.status, 'Note':'Lazada shows it shipped but there is no NJV outbound line - verify' });
     res.checks.exportNotBilled = rows;
   } else res.checks.exportNotBilled = null;
 
@@ -988,7 +1017,7 @@ function runVerification(bill, shopifySG, shopifyMY, shopee, tiktok, settings){
     orders: new Set(mktLines.map(l => l.order)).size, lines: outbound.length,
     platCounts, manualTotal: +manual.reduce((s,l) => s+l.charge, 0).toFixed(2), manualN: manual.length,
     vasUnknownTotal: +vas.filter(l => !vasMatch(l)).reduce((s,l) => s+l.total, 0).toFixed(2),
-    uncheckedNote: ['shopee','lazada','tiktok'].filter(p => platCounts[p] > 0 && !((p==='shopee') && shopee) && !((p==='tiktok') && tiktok))
+    uncheckedNote: ['shopee','lazada','tiktok'].filter(p => platCounts[p] > 0 && !((p==='shopee') && shopee) && !((p==='tiktok') && tiktok) && !((p==='lazada') && lazada))
       .map(p => `${p} ${platCounts[p]}`).join(' \u00b7 ')
       + (shopExports.length && shopExports.some(e => e.idsCorrupted) ? ' \u00b7 shopify Ids corrupted \u2014 re-download export' : ''),
   };
@@ -1195,10 +1224,11 @@ if(typeof document !== 'undefined' && typeof VK !== 'undefined'){
       { dropId:'dropShopifySG', fileId:'fileShopifySG', key:'shopifySG', read:'text', parser:parseShopify },
       { dropId:'dropShopifyMY', fileId:'fileShopifyMY', key:'shopifyMY', read:'text', parser:parseShopify },
       { dropId:'dropShopee', fileId:'fileShopee', key:'shopee', read:'buffer', parser:buf => parseShopee(XLSX.read(buf,{type:'array'})) },
+      { dropId:'dropLazada', fileId:'fileLazada', key:'lazada', read:'buffer', parser:buf => parseLazada(XLSX.read(buf,{type:'array'})) },
       { dropId:'dropTiktok', fileId:'fileTiktok', key:'tiktok', read:'buffer', parser:buf => parseTiktok(XLSX.read(buf,{type:'array'})) },
     ],
     runReady: state => !!state.bill,
-    verify: (state, settings) => runVerification(state.bill, state.shopifySG||null, state.shopifyMY||null, state.shopee||null, state.tiktok||null, settings),
+    verify: (state, settings) => runVerification(state.bill, state.shopifySG||null, state.shopifyMY||null, state.shopee||null, state.tiktok||null, state.lazada||null, settings),
     checkMeta: CHECK_META,
     dashboard, summaryRows,
     settingsForm: { render: settingsRender, read: settingsReadForm },
