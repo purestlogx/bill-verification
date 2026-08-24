@@ -1,0 +1,13 @@
+# Never commit bills, order exports or rate cards — this repo is public.
+# Contract rates live in Firestore or a private settings JSON, never here.
+*.xlsx
+*.xls
+*.csv
+*-seed.json
+*seed*.json
+*-settings.json
+_private*
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
