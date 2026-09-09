@@ -111,7 +111,7 @@ td{border-bottom:1px solid var(--border);padding:6px 8px;vertical-align:top}
 </head>
 <body>
 <div class="wrap">
-  <h1>NJV Fulfilment Bill Verification<span class="version">v1.4.0</span></h1>
+  <h1>NJV Fulfilment Bill Verification<span class="version">v1.4.1</span></h1>
   <div class="sub">Verifies the Ninja Van MY fulfilment bill (RM) — invoice reconciliation against the inbound / outbound / storage / VAS detail sheets, outbound and inbound charges against the per-item CBM tier card (mixed-size parcels verified via tier-mix feasibility), daily storage recompute, VAS rates against the card, duplicates, and order coverage against your marketplace exports. Manual/VAS-type outbound lines and consumables not on the card are surfaced for review.</div>
 
   <div class="uploads">
@@ -141,15 +141,15 @@ td{border-bottom:1px solid var(--border);padding:6px 8px;vertical-align:top}
     </div>
     <div class="drop" id="dropLazada">
       <h3>Lazada Export <span class="opt">optional</span></h3>
-      <p>Lazada order export .xlsx — matched on orderNumber</p>
+      <p>Lazada order export .xlsx / .csv — matched on orderNumber</p>
       <div class="file" id="fileLazada">No file selected</div>
-      <input type="file" accept=".xlsx,.xls" hidden>
+      <input type="file" accept=".xlsx,.xls,.csv" hidden>
     </div>
     <div class="drop" id="dropTiktok">
       <h3>TikTok Export <span class="opt">optional</span></h3>
-      <p>TTS OrderSKUList .xlsx — matched on Order ID</p>
+      <p>TTS OrderSKUList .xlsx / .csv — matched on Order ID</p>
       <div class="file" id="fileTiktok">No file selected</div>
-      <input type="file" accept=".xlsx,.xls" hidden>
+      <input type="file" accept=".xlsx,.xls,.csv" hidden>
     </div>
   </div>
 
@@ -717,27 +717,43 @@ function parseShopify(text){
   return { byName, ids, idsCorrupted: idSeen && idsCorrupted };
 }
 
+// TikTok order ids are 18 digits, past the 2^53 limit where a JS number stays exact,
+// so reading the numeric cell value silently rounds the last digits (585823685540480582
+// becomes ...600) while still looking like a valid 18-digit id. Always read the cell's
+// text with raw:false - TikTok appends a tab to force text, which trim() removes.
+// A long id that reached us as scientific notation has already lost its digits and
+// cannot be recovered from the file - the export has to be produced again.
+const SCI_NOTATION = /^\d(?:\.\d+)?[eE][+-]?\d+$/;
+
 function parseTiktok(wb){
-  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'', raw:true });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'', raw:false });
   const ids = new Set();
+  let unreadable = 0;
   for(const r of rows){
     const id = String(keyGet(r,'Order ID')).trim();
-    if(/^\d{18}$/.test(id)) ids.add(id);   // skip the subtitle row and non-order rows
+    if(/^\d{18}$/.test(id)){ ids.add(id); continue; }   // skips the subtitle row and non-order rows
+    if(SCI_NOTATION.test(id)) unreadable++;              // e.g. 5.85824E+17 - digits already gone
   }
+  ids.corrupted = unreadable > 0;
   return ids;
 }
 
 // Lazada seller-centre export: one row per order item, so de-duplicate by orderNumber.
 // Observed columns: orderNumber (15-digit), status, sellerSku, orderItemId.
 function parseLazada(wb){
-  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'', raw:true });
+  // raw:false for the same reason as TikTok - Lazada ids are 15 digits and so still
+  // exact today, but one extra digit would round silently and match nothing.
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'', raw:false });
   const byId = new Map();
+  let unreadable = 0;
   for(const r of rows){
     const id = String(keyGet(r,'orderNumber') || keyGet(r,'Order Number') || keyGet(r,'Order No.') || '').trim();
     if(!id) continue;
+    if(SCI_NOTATION.test(id)){ unreadable++; continue; }
     const status = String(keyGet(r,'status') || keyGet(r,'Status') || '').trim();
     if(!byId.has(id)) byId.set(id, { id, status });
   }
+  byId.corrupted = unreadable > 0;
   return byId;
 }
 
@@ -938,6 +954,10 @@ function runVerification(bill, shopifySG, shopifyMY, shopee, tiktok, lazada, set
     const rows = [], seen = new Set();
     if(anyCorrupted) rows.push({ 'Order':'\u26a0 Export quality', 'Platform':'Shopify',
       'Note':'A Shopify export\u2019s Id column is corrupted (scientific notation \u2014 the CSV was opened and re-saved in Excel). Id-based matching is disabled; re-download the raw export from Shopify and re-run.' });
+    if(tiktok && tiktok.corrupted) rows.push({ 'Order':'\u26a0 Export quality', 'Platform':'TikTok',
+      'Note':'The TikTok export\u2019s Order ID column arrived in scientific notation, so the 18-digit ids cannot be recovered. Matching is disabled rather than flagging every order; re-download the export and upload it without opening it in Excel.' });
+    if(lazada && lazada.corrupted) rows.push({ 'Order':'\u26a0 Export quality', 'Platform':'Lazada',
+      'Note':'The Lazada export\u2019s order number column arrived in scientific notation, so the ids cannot be recovered. Matching is disabled rather than flagging every order; re-download the export and upload it without opening it in Excel.' });
     for(const l of mktLines){
       const p = platformOf(l.order);
       if(seen.has(l.order)) continue;
@@ -947,9 +967,9 @@ function runVerification(bill, shopifySG, shopifyMY, shopee, tiktok, lazada, set
         rows.push({ 'Order':l.order, 'Platform':'Shopify (Id)', 'Charged (RM)':l.charge, 'Note':'Not found by Id in any uploaded Shopify export - check store/order period' }); }
       if(p === 'shopee' && shopee && !shopee.has(l.order)){ seen.add(l.order);
         rows.push({ 'Order':l.order, 'Platform':'Shopee', 'Charged (RM)':l.charge, 'Note':'Not found in the uploaded Shopee export - check export period' }); }
-      if(p === 'tiktok' && tiktok && !tiktok.has(orderKey(l.order))){ seen.add(l.order);
+      if(p === 'tiktok' && tiktok && !tiktok.corrupted && !tiktok.has(orderKey(l.order))){ seen.add(l.order);
         rows.push({ 'Order':l.order, 'Platform':'TikTok', 'Charged (RM)':l.charge, 'Note':'Not found in the uploaded TikTok export - check export period' }); }
-      if(p === 'lazada' && lazada && !lazada.has(orderKey(l.order))){ seen.add(l.order);
+      if(p === 'lazada' && lazada && !lazada.corrupted && !lazada.has(orderKey(l.order))){ seen.add(l.order);
         rows.push({ 'Order':l.order, 'Platform':'Lazada', 'Charged (RM)':l.charge, 'Note':'Not found in the uploaded Lazada export - check export period' }); }
     }
     res.checks.billedNotInExport = rows;
