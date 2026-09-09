@@ -28,6 +28,12 @@ h1{font-family:'EB Garamond',serif;font-weight:600;font-size:30px;letter-spacing
 .drop .file{margin-top:8px;font-size:12px;font-weight:700;color:var(--moss);word-break:break-all}
 .drop.loaded{border-style:solid;border-color:var(--moss)}
 .opt{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--info)}
+.period{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px;background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px 18px}
+.period label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--info)}
+.period input{font-family:'DM Sans',sans-serif;font-size:13px;color:var(--teal);border:1px solid var(--border);border-radius:8px;padding:7px 10px;background:#fff}
+.period input:focus{outline:none;border-color:var(--teal)}
+.period .sep{font-size:12px;color:var(--info)}
+.period .periodnote{font-size:11px;color:var(--info);margin-left:auto}
 button{font-family:'DM Sans',sans-serif;text-transform:uppercase;letter-spacing:.12em;font-weight:700;font-size:12px;border-radius:99px;padding:12px 26px;border:1px solid var(--teal);cursor:pointer;transition:all .15s;background:transparent;color:var(--teal)}
 .primary{background:var(--teal);color:#fff}
 .primary:hover{background:var(--moss);border-color:var(--moss)}
@@ -97,7 +103,7 @@ td{border-bottom:1px solid var(--border);padding:6px 8px;vertical-align:top}
 </head>
 <body>
 <div class="wrap">
-  <h1>Fulfyld Fulfillment Bill Verification<span class="version">v1.7.3</span></h1>
+  <h1>Fulfyld Fulfillment Bill Verification<span class="version">v1.8.0</span></h1>
   <div class="sub">Verifies the Fulfyld billing detail (BDR) against the FF_STANDARD rate card and your Shopify order export — rate variance (over &amp; under, in dollars), fuel surcharge band, additional items, line arithmetic, coverage, and duplicates. Non-shipping charges (receiving, rework, storage) are surfaced separately.</div>
 
   <div class="uploads">
@@ -113,6 +119,14 @@ td{border-bottom:1px solid var(--border);padding:6px 8px;vertical-align:top}
       <div class="file" id="fileOrders">No file selected</div>
       <input type="file" accept=".csv" hidden>
     </div>
+  </div>
+
+  <div class="period">
+    <label for="periodFrom">Billing period</label>
+    <input type="date" id="periodFrom" aria-label="Billing period start">
+    <span class="sep">to</span>
+    <input type="date" id="periodTo" aria-label="Billing period end">
+    <span class="periodnote">Used in the summary and the export file name. Optional.</span>
   </div>
 
   <div class="actions">
@@ -361,10 +375,19 @@ const VK = (function(){
     $('btnExport').addEventListener('click', () => {
       const res = state.result; if(!res) return;
       const wb = XLSX.utils.book_new();
-      const summary = config.summaryRows(res.totals, settings).slice();
-      for(const [key, title] of config.checkMeta.map(m=>[m[0],m[1]]))
-        summary.push({ Item:`${title} — flagged`, Value: res.checks[key] === null ? 'Disabled' : res.checks[key] === 'nofile' ? 'Not run' : res.checks[key] === 'noconfig' ? 'Not configured' : res.checks[key].length });
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), 'Summary');
+      const summary = config.summaryRows(res.totals, settings, res, config.checkMeta).slice();
+      if(!config.summaryOwnsChecks){
+        for(const [key, title] of config.checkMeta.map(m=>[m[0],m[1]]))
+          summary.push({ Item:`${title} — flagged`, Value: res.checks[key] === null ? 'Disabled' : res.checks[key] === 'nofile' ? 'Not run' : res.checks[key] === 'noconfig' ? 'Not configured' : res.checks[key].length });
+      }
+      const sumWs = XLSX.utils.json_to_sheet(summary);
+      sumWs['!cols'] = [{wch:52},{wch:20},{wch:11}];
+      for(const ref of Object.keys(sumWs)){
+        if(ref[0] === '!' || ref[0] !== 'B') continue;
+        const c = sumWs[ref];
+        if(c && typeof c.v === 'number' && Number.isFinite(c.v) && !Number.isInteger(c.v)) c.z = '#,##0.00';
+      }
+      XLSX.utils.book_append_sheet(wb, sumWs, 'Summary');
       for(const [key, title] of config.checkMeta.map(m=>[m[0],m[1]])){
         const data = res.checks[key];
         const rows = data === null ? [{ Result:'Check disabled in settings' }]
@@ -379,7 +402,9 @@ const VK = (function(){
           XLSX.utils.book_append_sheet(wb, ws, String(sh.name).replace(/[\\/?*\[\]:]/g,'').slice(0,31));
         }
       }
-      XLSX.writeFile(wb, config.exportFilename);
+      const fname = typeof config.exportFilename === 'function'
+        ? config.exportFilename(res, settings) : config.exportFilename;
+      XLSX.writeFile(wb, fname);
     });
 
     // ---- optional Firebase gate: login required, settings synced to Firestore ----
@@ -820,21 +845,106 @@ function dashboard(t, c, fmt){
     { label:'Lines flagged', value: len('rate')+len('fuel')+len('addItems')+len('arithmetic')+len('offCard')+len('duplicates'), note:'rate, fuel, items, arithmetic, off-card, duplicates (other charges excluded)' },
   ];
 }
-function summaryRows(t, s){
-  return [
-    { Item:'Bill lines', Value:t.billLines }, { Item:'Shopify orders', Value:t.reportRows },
-    { Item:'Billed base charge (USD)', Value:t.billedCharge },
-    { Item:'Billed fuel surcharge (USD)', Value:t.fuelTotal },
-    { Item:'Billed total (USD)', Value:t.billedTotal },
-    { Item:'Rate variance — over card (USD)', Value:t.rateOver },
-    { Item:'Rate variance — under card (USD)', Value:t.rateUnder },
-    { Item:'Rate variance — net (USD)', Value:t.rateNet },
-    { Item:'Fuel variance — over band (USD)', Value:t.fuelOver },
-    { Item:'Fuel variance — under band (USD)', Value:t.fuelUnder },
-    { Item:'Fuel variance — net (USD)', Value:t.fuelNet },
-    { Item:'Other (non-shipping) charges (USD)', Value:t.otherCharges },
-    { Item:'Rules', Value:`Rate tol $${s.tolerance} · Fuel band ${s.fuelMinPct}–${s.fuelMaxPct}% · Add-item $${s.addItemFee}/unit over ${s.addItemFreeQty}/order` },
-  ];
+/* ---- billing period (manual, from the two date inputs) ---- */
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function periodParts(){
+  const el = id => (typeof document !== 'undefined' ? document.getElementById(id) : null);
+  const f = el('periodFrom'), tt = el('periodTo');
+  const from = f && f.value ? f.value : '', to = tt && tt.value ? tt.value : '';
+  if(!from && !to) return null;
+  const d = v => { const p = String(v).split('-'); return p.length === 3 ? { y:+p[0], m:+p[1], day:+p[2] } : null; };
+  return { from: d(from), to: d(to) };
+}
+function periodLabel(){
+  const p = periodParts(); if(!p) return '';
+  const a = p.from, b = p.to;
+  if(a && b){
+    if(a.y === b.y && a.m === b.m) return `${a.day}\u2013${b.day} ${MON[a.m-1]} ${a.y}`;
+    if(a.y === b.y) return `${a.day} ${MON[a.m-1]} \u2013 ${b.day} ${MON[b.m-1]} ${a.y}`;
+    return `${a.day} ${MON[a.m-1]} ${a.y} \u2013 ${b.day} ${MON[b.m-1]} ${b.y}`;
+  }
+  const o = a || b; return o ? `${o.day} ${MON[o.m-1]} ${o.y}` : '';
+}
+function periodSlug(){
+  const p = periodParts(); if(!p) return '';
+  const pad = n => String(n).padStart(2,'0');
+  const a = p.from, b = p.to;
+  if(a && b){
+    if(a.m === b.m && a.y === b.y) return `${MON[a.m-1]}${pad(a.day)}-${pad(b.day)}`;
+    return `${MON[a.m-1]}${pad(a.day)}-${MON[b.m-1]}${pad(b.day)}`;
+  }
+  const o = a || b; return o ? `${MON[o.m-1]}${pad(o.day)}` : '';
+}
+
+// Surfaced for review rather than counted as an issue (see CHECK_META).
+const INFO_CHECKS = new Set(['otherCharges']);
+
+/* ---- summary sheet: sectioned, worst-first (this tool owns the check rows) ---- */
+function summaryRows(t, s, res, checkMeta){
+  const money = v => (v == null ? '' : +(+v).toFixed(2));
+  const blank = { Item:'', Value:'', Verified:'' };
+  const head  = txt => ({ Item:txt, Value:'', Verified:'' });
+  const row   = (i, v, ver) => ({ Item:i, Value:v, Verified: ver === undefined ? '' : ver });
+  const rows  = [];
+
+  rows.push(head('FULFYLD FULFILLMENT BILL VERIFICATION'));
+  const per = periodLabel();
+  if(per) rows.push(row('Billing period', per));
+  rows.push(row('Generated', new Date().toLocaleString('en-US')));
+  rows.push(row('Bill lines', t.billLines));
+  rows.push(row('Shopify orders in export', t.reportRows));
+
+  const counts = (checkMeta||[]).map(m => [m[0], m[1], res.checks[m[0]]]);
+  const flagged = counts.filter(c => Array.isArray(c[2]) && c[2].length && !INFO_CHECKS.has(c[0]));
+  const flaggedLines = flagged.reduce((n,c) => n + c[2].length, 0);
+  rows.push(row('Verdict', flagged.length
+    ? `${flaggedLines} line(s) flagged across ${flagged.length} check(s)`
+    : 'All checks passed'));
+  rows.push(blank);
+
+  // Fulfyld has no invoice-total row, so this is a composition that must add up:
+  // base + fuel + everything else = billed total, with the remainder named so no
+  // fee can sit invisibly between the parts.
+  rows.push(head('RECONCILIATION (USD)'));
+  rows.push(row('Base charge (all lines)', money(t.billedCharge)));
+  rows.push(row('Fuel surcharge', money(t.fuelTotal)));
+  rows.push(row('Additional items & other fees', money(+(t.billedTotal - t.billedCharge - t.fuelTotal).toFixed(2))));
+  rows.push(row('Billed total', money(t.billedTotal)));
+  rows.push(row('   of which shipping (FF_STANDARD)', money(+(t.billedTotal - t.otherCharges).toFixed(2))));
+  rows.push(row('   of which non-shipping (receiving, rework, storage)', money(t.otherCharges)));
+  rows.push(blank);
+
+  rows.push(head('MONEY AT RISK (USD)'));
+  rows.push(row(`Rate variance \u2014 over card (${t.rateOverN} lines)`, money(t.rateOver)));
+  rows.push(row(`Rate variance \u2014 under card (${t.rateUnderN} lines)`, money(t.rateUnder)));
+  rows.push(row('Rate variance \u2014 net', money(t.rateNet)));
+  rows.push(row(`Fuel variance \u2014 over band (${t.fuelOverN} lines)`, money(t.fuelOver)));
+  rows.push(row(`Fuel variance \u2014 under band (${t.fuelUnderN} lines)`, money(t.fuelUnder)));
+  rows.push(row('Fuel variance \u2014 net', money(t.fuelNet)));
+  rows.push(row('Other (non-shipping) charges \u2014 not rate-verified', money(t.otherCharges)));
+  rows.push(blank);
+
+  rows.push(head('CHECKS \u2014 worst first \u00b7 tick Verified once reviewed'));
+  const rank = c => Array.isArray(c[2]) ? -c[2].length : 1;
+  counts.slice().sort((a,b) => rank(a) - rank(b)).forEach(([key, title, data]) => {
+    const isFlagged = Array.isArray(data) && data.length;
+    const value = data === null ? 'Disabled'
+      : data === 'nofile' ? 'Not run'
+      : data === 'noconfig' ? 'Not configured'
+      : data.length;
+    const mark = isFlagged ? (INFO_CHECKS.has(key) ? '\u2139 ' : '\u26a0 ')
+      : (Array.isArray(data) ? '\u2713 ' : '\u2013 ');
+    rows.push({ Item: mark + title, Value: value, Verified: isFlagged ? '' : 'n/a' });
+  });
+  rows.push(blank);
+
+  rows.push(head('RULES APPLIED'));
+  rows.push(row('Rate tolerance', '$ ' + s.tolerance));
+  rows.push(row('Fuel band', `${s.fuelMinPct}\u2013${s.fuelMaxPct}%`));
+  rows.push(row('Additional-item fee (per unit)', money(s.addItemFee)));
+  rows.push(row('Free items per order', s.addItemFreeQty));
+  rows.push(row('Rate card', (s.rateCard||[]).length + ' weight rows \u00d7 ' + CARD_ZONES.length + ' zones'));
+  return rows;
 }
 
 if(typeof document !== 'undefined' && typeof VK !== 'undefined'){
@@ -848,7 +958,8 @@ if(typeof document !== 'undefined' && typeof VK !== 'undefined'){
     settingsKey: 'fulfyldVerifySettings_v1',
     defaults: DEFAULT_SETTINGS,
     locale: 'en-US',
-    exportFilename: 'Fulfyld_Bill_Verification.xlsx',
+    summaryOwnsChecks: true,
+    exportFilename: () => { const p = periodSlug(); return 'Fulfyld_Bill_Verification' + (p ? '_' + p : '') + '.xlsx'; },
     noFileLabel: 'Not run — no Shopify export',
     uploads: [
       { dropId:'dropBill', fileId:'fileBill', key:'bill', read:'text', parser:parseBill },
