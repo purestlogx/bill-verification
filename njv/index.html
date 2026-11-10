@@ -111,7 +111,7 @@ td{border-bottom:1px solid var(--border);padding:6px 8px;vertical-align:top}
 </head>
 <body>
 <div class="wrap">
-  <h1>NJV Fulfilment Bill Verification<span class="version">v1.4.1</span></h1>
+  <h1>NJV Fulfilment Bill Verification<span class="version">v1.4.2</span></h1>
   <div class="sub">Verifies the Ninja Van MY fulfilment bill (RM) — invoice reconciliation against the inbound / outbound / storage / VAS detail sheets, outbound and inbound charges against the per-item CBM tier card (mixed-size parcels verified via tier-mix feasibility), daily storage recompute, VAS rates against the card, duplicates, and order coverage against your marketplace exports. Manual/VAS-type outbound lines and consumables not on the card are surfaced for review.</div>
 
   <div class="uploads">
@@ -630,8 +630,12 @@ function platformOf(s){
   if(base !== s && platformOf(base) !== 'manual') s = base;
   if(/^#\w+$/.test(s) || /^MY-\d+$/i.test(s)) return 'shopify';
   if(/^\d{18}$/.test(s)) return 'tiktok';
-  if(/^\d{13}$/.test(s)) return 'shopifyId';   // Shopify internal order Id (NJV logs these for the MY store, and sometimes SG)
-  if(/^\d{14,17}$/.test(s)) return 'lazada';
+  // Shopify internal order Id (NJV logs these for the MY store, and sometimes SG).
+  // Shopify Ids grew from 13 to 14 digits in 2026 (e.g. 18918536773741), so both lengths
+  // count as Shopify; Lazada order numbers are 15 digits. runVerification() also checks the
+  // uploaded exports first, so a future length change cannot silently misfile orders again.
+  if(/^\d{13,14}$/.test(s)) return 'shopifyId';
+  if(/^\d{15,17}$/.test(s)) return 'lazada';
   if(/^\d{6}[A-Z0-9]{7,}$/i.test(s) && /^[0-9]{2}(0[1-9]|1[0-2])/.test(s)) return 'shopee';
   return 'manual';
 }
@@ -809,6 +813,16 @@ function orderKey(s){
 
 function runVerification(bill, shopifySG, shopifyMY, shopee, tiktok, lazada, settings){
   const shopExports = [shopifySG, shopifyMY].filter(Boolean);
+  // Classify a billed order number. An all-digit number found in an uploaded export is
+  // trusted over the digit-length guess in platformOf(): Shopify Id first, then Lazada.
+  const plat = o => {
+    const k = orderKey(o);
+    if(/^\d{13,17}$/.test(k)){
+      if(shopExports.some(e => e.ids.has(k))) return 'shopifyId';
+      if(lazada && lazada.has(k)) return 'lazada';
+    }
+    return platformOf(o);
+  };
   const on = settings.enabled, TOL = settings.tolerance;
   const cid = String(settings.customerId).trim();
   const inv = bill.invoice.filter(r => r.custId === cid);
@@ -830,7 +844,7 @@ function runVerification(bill, shopifySG, shopifyMY, shopee, tiktok, lazada, set
 
   // classify outbound lines once
   const mktLines = [], manual = [];
-  for(const l of outbound) (platformOf(l.order) === 'manual' ? manual : mktLines).push(l);
+  for(const l of outbound) (plat(l.order) === 'manual' ? manual : mktLines).push(l);
 
   // 1. Outbound rate
   if(on.outboundRate && !outbConfigured){ res.checks.outboundRate = 'noconfig'; res.outbDetail = null; }
@@ -852,7 +866,7 @@ function runVerification(bill, shopifySG, shopifyMY, shopee, tiktok, lazada, set
         else if(tierMixFeasible(l.items, l.cbm, l.charge - settings.outbPerOrder, settings.outbTiers)) status = 'Verified (mixed tiers)';
         else status = 'MISMATCH';
       }
-      detail.push({ 'Order':l.order, 'Platform':platformOf(l.order), 'Items':l.items, 'Total CBM':l.cbm,
+      detail.push({ 'Order':l.order, 'Platform':plat(l.order), 'Items':l.items, 'Total CBM':l.cbm,
         'Charged (RM)':l.charge, 'Expected (RM)':expected, 'Status':status });
       if(status === 'MISMATCH' || /TBA/.test(status))
         rows.push({ 'Order':l.order, 'Items':l.items, 'Total CBM':l.cbm, 'Charged (RM)':l.charge,
@@ -937,13 +951,13 @@ function runVerification(bill, shopifySG, shopifyMY, shopee, tiktok, lazada, set
     const counts = new Map();
     for(const l of mktLines) counts.set(orderKey(l.order), (counts.get(orderKey(l.order))||0)+1);
     res.checks.duplicates = mktLines.filter(l => counts.get(orderKey(l.order)) > 1)
-      .map(l => ({ 'Order':l.order, 'Platform':platformOf(l.order), 'Items':l.items, 'Charged (RM)':l.charge,
+      .map(l => ({ 'Order':l.order, 'Platform':plat(l.order), 'Items':l.items, 'Charged (RM)':l.charge,
         'Note':'Order billed on more than one outbound line - verify split shipment vs double charge' }));
   } else res.checks.duplicates = null;
 
   // 9/10. Coverage
   const platCounts = { shopee:0, lazada:0, tiktok:0, shopify:0, shopifyId:0 };
-  for(const l of mktLines) platCounts[platformOf(l.order)]++;
+  for(const l of mktLines) platCounts[plat(l.order)]++;
   const anyExport = !!(shopExports.length || shopee || tiktok || lazada);
   const idsUsable = shopExports.length > 0 && shopExports.every(e => !e.idsCorrupted);
   const anyCorrupted = shopExports.some(e => e.idsCorrupted);
@@ -959,7 +973,7 @@ function runVerification(bill, shopifySG, shopifyMY, shopee, tiktok, lazada, set
     if(lazada && lazada.corrupted) rows.push({ 'Order':'\u26a0 Export quality', 'Platform':'Lazada',
       'Note':'The Lazada export\u2019s order number column arrived in scientific notation, so the ids cannot be recovered. Matching is disabled rather than flagging every order; re-download the export and upload it without opening it in Excel.' });
     for(const l of mktLines){
-      const p = platformOf(l.order);
+      const p = plat(l.order);
       if(seen.has(l.order)) continue;
       if(p === 'shopify' && shopExports.length && !nameHit(l.order) && !idHit(l.order)){ seen.add(l.order);
         rows.push({ 'Order':l.order, 'Platform':'Shopify (Name)', 'Charged (RM)':l.charge, 'Note':'Not found by Name in any uploaded Shopify export - check store/order period' }); }
