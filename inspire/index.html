@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inspire Fulfilment Bill Verification</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=EB+Garamond:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#FDF8F2; --teal:#004C4F; --moss:#375428;
+  --border:rgba(0,76,79,0.12); --shadow:rgba(43,41,37,0.08);
+  --ok:#375428; --flag:#9A4A1E; --info:#5B6B6C; --crit:#8B1E1E;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--teal);font-family:'DM Sans',sans-serif;font-size:14px;line-height:1.5;padding:32px 20px 80px}
+.wrap{max-width:1080px;margin:0 auto}
+h1{font-family:'EB Garamond',serif;font-weight:600;font-size:30px;letter-spacing:.01em}
+.sub{color:var(--info);margin-top:4px;font-size:13px}
+.version{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--info);border:1px solid var(--border);border-radius:99px;padding:3px 10px;vertical-align:middle;margin-left:10px}
+.card{background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 2px 8px var(--shadow);padding:20px;margin-top:18px}
+.uploads{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:18px}
+.drop{background:#fff;border:1.5px dashed var(--border);border-radius:14px;padding:18px;cursor:pointer;transition:border-color .15s}
+.drop:hover{border-color:var(--teal)}
+.drop h3{font-family:'EB Garamond',serif;font-size:17px;font-weight:600}
+.drop p{color:var(--info);font-size:12px;margin-top:2px}
+.drop .file{margin-top:8px;font-size:12px;font-weight:700;color:var(--moss);word-break:break-all}
+.drop.loaded{border-style:solid;border-color:var(--moss)}
+.drop.bad{border-style:solid;border-color:var(--flag);background:rgba(154,74,30,.06)}
+.drop .warn{margin-top:6px;font-size:12px;font-weight:700;color:var(--flag)}
+.drop .warn:empty{display:none}
+.opt{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--info)}
+button{font-family:'DM Sans',sans-serif;text-transform:uppercase;letter-spacing:.12em;font-weight:700;font-size:12px;border-radius:99px;padding:12px 26px;border:1px solid var(--teal);cursor:pointer;transition:all .15s;background:transparent;color:var(--teal)}
+.primary{background:var(--teal);color:#fff}
+.primary:hover{background:var(--moss);border-color:var(--moss)}
+.primary:disabled{opacity:.4;cursor:not-allowed}
+.ghost:hover{border-color:var(--moss);color:var(--moss)}
+.small-btn{padding:7px 16px;font-size:11px}
+.actions{margin-top:22px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.dash{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-top:18px}
+.metric{background:#fff;border:1px solid var(--border);border-radius:14px;padding:16px 18px;box-shadow:0 2px 8px var(--shadow)}
+.metric .label{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--info)}
+.metric .value{font-family:'EB Garamond',serif;font-size:28px;font-weight:600;margin-top:4px}
+.metric .note{font-size:12px;color:var(--info)}
+.check-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.check-head h2{font-family:'EB Garamond',serif;font-size:19px;font-weight:600;flex:1}
+.pill{font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;border-radius:99px;padding:4px 12px}
+.pill.ok{background:rgba(55,84,40,.1);color:var(--ok)}
+.pill.flag{background:rgba(154,74,30,.1);color:var(--flag)}
+.pill.off{background:rgba(91,107,108,.12);color:var(--info)}
+.pill.info{background:rgba(0,76,79,.08);color:var(--teal)}
+.check p.desc{color:var(--info);font-size:13px;margin-top:6px}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:12.5px}
+th{text-align:left;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--info);border-bottom:1px solid var(--border);padding:6px 8px}
+td{border-bottom:1px solid var(--border);padding:6px 8px;vertical-align:top}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.trunc{color:var(--info);font-size:12px;margin-top:8px;font-style:italic}
+.err{background:rgba(154,74,30,.08);border:1px solid rgba(154,74,30,.25);color:var(--flag);border-radius:14px;padding:14px 18px;margin-top:18px;display:none}
+#results{display:none}
+#settingsPanel{display:none}
+#settingsPanel h2{font-family:'EB Garamond',serif;font-size:21px;font-weight:600}
+#settingsPanel h3{font-family:'EB Garamond',serif;font-size:16px;font-weight:600;margin:18px 0 6px}
+#settingsPanel .hint{color:var(--info);font-size:12px}
+#settingsPanel input[type=number]{font-family:'DM Sans',sans-serif;font-size:13px;color:var(--teal);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 8px;width:100%;text-align:right}
+.gen-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:8px}
+.gen-grid label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--info);display:block;margin-bottom:4px}
+.toggles{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px 18px;margin-top:8px}
+.toggles label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+.toggles input{accent-color:var(--teal);width:15px;height:15px}
+.settings-actions{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.cardnote{font-size:12px;color:var(--info);margin-top:8px}
+#rateGridWrap{max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px;margin-top:4px}
+#rateGrid{border-collapse:collapse;font-size:12px;width:100%}
+#rateGrid th{position:sticky;top:0;background:var(--bg);z-index:1;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--info);padding:5px 4px;border-bottom:1px solid var(--border)}
+#rateGrid td{padding:2px 4px;border-bottom:1px solid var(--border)}
+#rateGrid td.wlabel{font-weight:700;text-align:right;color:var(--info);font-variant-numeric:tabular-nums;white-space:nowrap}
+#rateGrid input{width:60px;font-size:12px;text-align:right;border:1px solid var(--border);border-radius:6px;padding:3px 4px;background:#fff;color:var(--teal)}
+
+/* ---- login gate (Firebase) ---- */
+.login-screen{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;z-index:50}
+.login-card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:36px 32px;width:100%;max-width:380px;box-shadow:0 4px 24px var(--shadow);text-align:center}
+.login-brand{font-family:'EB Garamond',serif;font-size:22px;font-weight:600;color:var(--teal);margin-bottom:4px}
+.login-sub{font-size:11.5px;color:var(--info);margin-bottom:28px;letter-spacing:.04em;text-transform:uppercase}
+.login-label{display:block;text-align:left;font-size:11px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px}
+.login-input{width:100%;border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13.5px;color:var(--teal);font-family:'DM Sans',sans-serif;outline:none;margin-bottom:14px}
+.login-input:focus{border-color:var(--teal);box-shadow:0 0 0 3px rgba(0,76,79,0.1)}
+.btn-login{width:100%;background:var(--teal);color:#fff;border:none;padding:12px;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;letter-spacing:.09em;text-transform:uppercase;cursor:pointer;transition:background .18s;margin-top:4px}
+.btn-login:hover:not(:disabled){background:var(--moss)}
+.btn-login:disabled{opacity:.5;cursor:not-allowed}
+.login-err{font-size:12px;color:var(--crit);margin-top:10px;min-height:18px}
+.authbar{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-bottom:6px}
+.auth-user{font-size:12px;color:var(--info)}
+.auth-home{margin-right:auto;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--teal);text-decoration:none}
+.auth-home:hover{color:var(--moss)}
+.login-home{display:inline-block;margin-top:14px;font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--teal);text-decoration:none}
+.login-home:hover{color:var(--moss)}
+
+
+/* ---- Inspire settings tables ---- */
+#tierTable,#boxTable,#vasTable{width:100%;border-collapse:collapse;margin-top:8px}
+#tierTable th,#boxTable th,#vasTable th{text-align:left;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--info);border-bottom:1px solid var(--border);padding:6px 6px}
+#tierTable td,#boxTable td,#vasTable td{padding:4px 6px}
+#tierTable input,#boxTable input,#vasTable input{font-family:'DM Sans',sans-serif;font-size:13px;color:var(--teal);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 8px;width:100%}
+#tierTable input.num,#boxTable input.num,#vasTable input.num{text-align:right}
+.row-x{background:transparent;border:none;color:var(--flag);font-size:15px;cursor:pointer;padding:2px 6px}
+.chk{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Inspire Fulfilment Bill Verification<span class="version">v1.0.0</span></h1>
+  <div class="sub">Verifies the Inspire (Philippines) monthly billing breakdown in pesos. It recomputes every order's fulfilment fee from its item weights, and checks box, return and VAS charges against your contract. It also checks the summary arithmetic, VAT and totals, and matches billed orders against your Shopee, Lazada, TikTok and Shopify exports in both directions, including billed orders the platform shows as cancelled. Storage and manual adjustments are listed for you to check, not verified, and any new line type is listed so it can't hide in the subtotal.</div>
+
+  <div class="uploads">
+    <div class="drop" id="dropBill">
+      <h3>Inspire Billing Breakdown</h3>
+      <p>The-Purest-Group-…-Billing-Breakdown.xlsx</p>
+      <div class="file" id="fileBill">No file selected</div>
+      <input type="file" accept=".xlsx,.xls" hidden>
+    </div>
+    <div class="drop" id="dropShopee">
+      <h3>Shopee PH Export <span class="opt">optional</span></h3>
+      <p>Order export .xlsx — matched on Order ID</p>
+      <div class="file" id="fileShopee">No file selected</div>
+      <input type="file" accept=".xlsx,.xls" hidden>
+    </div>
+    <div class="drop" id="dropLazada">
+      <h3>Lazada PH Export <span class="opt">optional</span></h3>
+      <p>Order export .xlsx — matched on orderNumber</p>
+      <div class="file" id="fileLazada">No file selected</div>
+      <input type="file" accept=".xlsx,.xls" hidden>
+    </div>
+    <div class="drop" id="dropTiktok">
+      <h3>TikTok PH Export <span class="opt">optional</span></h3>
+      <p>Order export .csv — matched on Order ID. Upload as downloaded — don't open it in Excel first</p>
+      <div class="file" id="fileTiktok">No file selected</div>
+      <input type="file" accept=".csv" hidden>
+    </div>
+    <div class="drop" id="dropShopifyPH">
+      <h3>Shopify PH Export <span class="opt">optional</span></h3>
+      <p>orders_export .csv — matched on Id. Upload as downloaded — don't open it in Excel first</p>
+      <div class="file" id="fileShopifyPH">No file selected</div>
+      <input type="file" accept=".csv" hidden>
+    </div>
+    <div class="drop" id="dropShopifySG">
+      <h3>Shopify SGPH Export <span class="opt">optional</span></h3>
+      <p>orders_export .csv — matched on Id. Upload as downloaded — don't open it in Excel first</p>
+      <div class="file" id="fileShopifySG">No file selected</div>
+      <input type="file" accept=".csv" hidden>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="primary" id="btnRun" disabled>Run verification</button>
+    <button class="ghost" id="btnSettings">Settings</button>
+    <button class="ghost" id="btnExport" style="display:none">Export findings to Excel</button>
+  </div>
+
+  <div class="card" id="settingsPanel">
+    <h2>Verification rules</h2>
+    <p class="hint">Rules apply on the next run. Your contract rates are not stored in this page. Import your settings file once and they are shared with the team. Shopify exports must be raw downloads: opening and saving a CSV in Excel damages the Id column, and the tool will warn you if that has happened.</p>
+
+    <h3>General</h3>
+    <div class="gen-grid">
+      <div><label for="setTol">Tolerance (₱)</label><input type="number" id="setTol" step="0.005" min="0"></div>
+      <div><label for="setVat">VAT rate (%)</label><input type="number" id="setVat" step="0.5" min="0"></div>
+    </div>
+
+    <h3>Order fulfilment (Table C)</h3>
+    <table id="tierTable">
+      <thead><tr><th>Order weight up to (kg)</th><th>Fee per order (₱)</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div style="margin-top:10px"><button class="ghost small-btn" id="btnAddTier" type="button">Add weight tier</button></div>
+    <div class="gen-grid" style="margin-top:10px">
+      <div><label for="setBulky">Bulky — above top tier (₱/kg)</label><input type="number" id="setBulky" step="0.5" min="0"></div>
+      <div><label for="setIncl">Items included per order</label><input type="number" id="setIncl" step="1" min="0"></div>
+      <div><label for="setAddl">Fee per additional item (₱)</label><input type="number" id="setAddl" step="0.5" min="0"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="setAddlBulky"> Additional-item fee also applies to bulky orders</label>
+
+    <h3>Carton boxes (Table D)</h3>
+    <table id="boxTable">
+      <thead><tr><th>Box code</th><th>Size</th><th>Price each (₱)</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div style="margin-top:10px"><button class="ghost small-btn" id="btnAddBox" type="button">Add box</button></div>
+
+    <h3>Returns management (Table A)</h3>
+    <div class="gen-grid">
+      <div><label for="setRetPct">% of order's fulfilment fee</label><input type="number" id="setRetPct" step="1" min="0"></div>
+      <div><label for="setRetKg">Bulky return above (kg)</label><input type="number" id="setRetKg" step="0.5" min="0"></div>
+      <div><label for="setRetFee">Bulky return fee (₱ per order)</label><input type="number" id="setRetFee" step="1" min="0"></div>
+    </div>
+
+    <h3>VAS rates (Table A)</h3>
+    <p class="hint">A VAS line is rate-checked when its description contains the text you enter (capitals don't matter). Lines with no match are listed under "VAS not on rate card" so you can review them.</p>
+    <table id="vasTable">
+      <thead><tr><th>Charge contains</th><th>Rate (₱)</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div style="margin-top:10px"><button class="ghost small-btn" id="btnAddVas" type="button">Add VAS rate</button></div>
+
+    <h3>Checks to run</h3>
+    <div class="toggles" id="checkToggles"></div>
+
+    <div class="settings-actions">
+      <button class="primary" id="btnSaveSettings">Save settings</button>
+      <button class="ghost" id="btnResetSettings">Reset to defaults</button>
+      <button class="ghost" id="btnCloseSettings">Close</button>
+    </div>
+  </div>
+
+  <div class="err" id="errBox"></div>
+  <div id="results"></div>
+</div>
+
+<script>
+/* ============================================================
+   verify-core.js — shared runtime for 3PL bill-verification tools
+   Domain-agnostic: CSS lives in verify-core.css; this file owns the
+   generic helpers (number/CSV parsing, settings persistence) and the
+   app wiring (uploads, run, settings panel, dashboard + check tables,
+   Excel export). Tool-specific code (parsers, runVerification, rate
+   cards, settings form) is supplied by each tool's app via initApp().
+   ============================================================ */
+const VK = (function(){
+
+  // ---- generic value helpers ----
+  function num(v){ const n = Number(String(v ?? '').replace(/[$,]/g,'')); return isNaN(n) ? 0 : n; }
+  function makeFmt(locale){
+    return function(v){ return typeof v === 'number' ? v.toLocaleString(locale, { maximumFractionDigits:4 }) : v; };
+  }
+
+  // ---- RFC-4180 CSV parsing (quoted fields, embedded commas/quotes/newlines) ----
+  function parseCSV(text){
+    const rows = []; let row = [], field = '', i = 0, inQ = false;
+    text = String(text).replace(/^\uFEFF/, '');
+    while(i < text.length){
+      const c = text[i];
+      if(inQ){
+        if(c === '"'){ if(text[i+1] === '"'){ field += '"'; i += 2; continue; } inQ = false; i++; continue; }
+        field += c; i++; continue;
+      }
+      if(c === '"'){ inQ = true; i++; continue; }
+      if(c === ','){ row.push(field); field = ''; i++; continue; }
+      if(c === '\r'){ i++; continue; }
+      if(c === '\n'){ row.push(field); rows.push(row); row = []; field = ''; i++; continue; }
+      field += c; i++;
+    }
+    if(field.length || row.length){ row.push(field); rows.push(row); }
+    return rows;
+  }
+  function csvToObjects(text){
+    const rows = parseCSV(text).filter(r => r.some(c => String(c).trim() !== ''));
+    if(!rows.length) return [];
+    const head = rows[0].map(h => h.trim());
+    return rows.slice(1).map(r => { const o = {}; head.forEach((h,j) => o[h] = r[j] ?? ''); return o; });
+  }
+
+  // ---- settings persistence (localStorage; safe in private mode) ----
+  function loadSettings(key, defaults){
+    const base = JSON.parse(JSON.stringify(defaults));
+    try{
+      const raw = localStorage.getItem(key);
+      if(!raw) return base;
+      const s = JSON.parse(raw);
+      return { ...base, ...s, enabled: { ...(base.enabled||{}), ...(s.enabled||{}) } };
+    }catch(e){ return base; }
+  }
+  function saveSettings(key, settings){ try{ localStorage.setItem(key, JSON.stringify(settings)); }catch(e){} }
+
+  // ---- app wiring ----
+  // config = {
+  //   settingsKey, defaults, locale, exportFilename,
+  //   uploads: [{ dropId, fileId, key, read:'text'|'buffer', parser }],
+  //   runReady: state => bool,
+  //   verify: (state, settings) => res,           // res = { checks, totals }
+  //   checkMeta: [[key, title, desc, critical?], ...],
+  //   dashboard: (totals, checks, fmt) => [{ label, value, note, critical? }],
+  //   summaryRows: (totals, settings) => [{ Item, Value }],
+  //   settingsForm: { render(settings, panelEl), read(panelEl, settings) => bool },
+  //   noFileLabel: optional string for the 'nofile' pill,
+  //   maxRows: optional (default 50)
+  // }
+  function initApp(config){
+    const MAX_ROWS = config.maxRows || 50;
+    const fmt = makeFmt(config.locale || 'en-US');
+    const state = { result:null };
+    let settings = loadSettings(config.settingsKey, config.defaults);
+    let remotePush = null;   // set by the Firebase gate; called after any settings save
+    function syncRemote(){ if(remotePush) remotePush(settings); }
+
+    const $ = id => document.getElementById(id);
+    const errBox = $('errBox');
+    function showError(msg){ errBox.textContent = msg; errBox.style.display = 'block'; }
+    function hideError(){ errBox.style.display = 'none'; }
+
+    // uploads
+    for(const u of config.uploads){
+      const drop = $(u.dropId), input = drop.querySelector('input');
+      drop.addEventListener('click', () => input.click());
+      input.addEventListener('change', async () => {
+        const f = input.files[0];
+        if(!f) return;
+        try{
+          const raw = u.read === 'buffer' ? await f.arrayBuffer() : await f.text();
+          state[u.key] = u.parser(raw);
+          $(u.fileId).textContent = f.name;
+          drop.classList.add('loaded');
+          hideError();
+        }catch(e){ showError(`Could not read ${f.name}: ${e.message}`); }
+        $('btnRun').disabled = !config.runReady(state);
+      });
+    }
+
+    // run
+    $('btnRun').addEventListener('click', () => {
+      try{
+        state.result = config.verify(state, settings);
+        render(state.result);
+        $('btnExport').style.display = 'inline-block';
+        hideError();
+      }catch(e){ showError('Verification failed: ' + e.message); }
+    });
+
+    // settings panel
+    const panel = $('settingsPanel');
+    $('btnSettings').addEventListener('click', () => {
+      config.settingsForm.render(settings, panel);
+      panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
+    });
+    $('btnSaveSettings').addEventListener('click', () => {
+      if(!config.settingsForm.read(panel, settings)) return;
+      saveSettings(config.settingsKey, settings);
+      syncRemote();
+      hideError();
+      panel.style.display = 'none';
+      if(state.result && config.runReady(state)){ state.result = config.verify(state, settings); render(state.result); }
+    });
+    $('btnResetSettings').addEventListener('click', () => {
+      settings = JSON.parse(JSON.stringify(config.defaults));
+      saveSettings(config.settingsKey, settings);
+      syncRemote();
+      config.settingsForm.render(settings, panel);
+    });
+    $('btnCloseSettings').addEventListener('click', () => { panel.style.display = 'none'; });
+
+    // ---- settings import / export (rate cards & rules live in a private JSON, not in this file) ----
+    (function(){
+      const actions = panel.querySelector('.settings-actions');
+      if(!actions) return;
+      const impBtn = document.createElement('button');
+      impBtn.type = 'button'; impBtn.className = 'ghost'; impBtn.id = 'btnImportSettings'; impBtn.textContent = 'Import settings';
+      const expBtn = document.createElement('button');
+      expBtn.type = 'button'; expBtn.className = 'ghost'; expBtn.id = 'btnExportSettings'; expBtn.textContent = 'Export settings';
+      const fileInp = document.createElement('input');
+      fileInp.type = 'file'; fileInp.accept = '.json,application/json'; fileInp.hidden = true; fileInp.id = 'settingsFileInput';
+      const msg = document.createElement('span');
+      msg.id = 'settingsIoMsg'; msg.style.cssText = 'font-size:12px;color:var(--info);align-self:center;';
+      actions.appendChild(impBtn); actions.appendChild(expBtn); actions.appendChild(fileInp); actions.appendChild(msg);
+
+      expBtn.addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(settings, null, 2)], { type:'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = config.settingsKey.replace(/Settings.*/i,'') + '-settings.json';
+        a.click(); URL.revokeObjectURL(a.href);
+      });
+      impBtn.addEventListener('click', () => { fileInp.value = ''; fileInp.click(); });
+      fileInp.addEventListener('change', () => {
+        const f = fileInp.files && fileInp.files[0]; if(!f) return;
+        const rd = new FileReader();
+        rd.onload = () => {
+          try{
+            const s = JSON.parse(rd.result);
+            if(!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('not a settings object');
+            const base = JSON.parse(JSON.stringify(config.defaults));
+            settings = { ...base, ...s, enabled: { ...(base.enabled||{}), ...(s.enabled||{}) } };
+            saveSettings(config.settingsKey, settings);
+            syncRemote();
+            config.settingsForm.render(settings, panel);
+            msg.textContent = '\u2713 Settings imported from ' + f.name;
+            setTimeout(() => { msg.textContent = ''; }, 4000);
+            if(state.result && config.runReady(state)){ state.result = config.verify(state, settings); render(state.result); }
+          }catch(e){ msg.textContent = 'Import failed: not a valid settings JSON'; setTimeout(() => { msg.textContent = ''; }, 5000); }
+        };
+        rd.readAsText(f);
+      });
+    })();
+
+    // render dashboard + checks
+    function pillFor(rows, kind){
+      if(rows === null) return '<span class="pill off">Disabled</span>';
+      if(rows === 'nofile') return `<span class="pill info">${config.noFileLabel || 'Not run — missing optional file'}</span>`;
+      if(rows === 'noconfig') return '<span class="pill info">Not configured — import settings</span>';
+      if(rows.length === 0) return '<span class="pill ok">Pass</span>';
+      if(kind === 'info') return `<span class="pill info">${rows.length} shown</span>`;
+      return `<span class="pill flag">${rows.length} flagged</span>`;
+    }
+    function render(res){
+      const metrics = config.dashboard(res.totals, res.checks, fmt);
+      let html = '<div class="dash">' + metrics.map(m =>
+        `<div class="metric"><div class="label">${m.label}</div><div class="value"${m.critical?' style="color:var(--crit)"':''}>${m.value}</div><div class="note">${m.note||''}</div></div>`
+      ).join('') + '</div>';
+      for(const [key, title, desc, meta] of config.checkMeta){
+        const rows = res.checks[key];
+        const kind = meta === 'info' ? 'info' : null;
+        const critical = meta && meta !== 'info';
+        const isCrit = critical && Array.isArray(rows) && rows.length;
+        html += `<div class="card check${isCrit?' critical':''}"><div class="check-head"><h2>${title}</h2>${pillFor(rows, kind)}</div><p class="desc">${desc}</p>`;
+        if(Array.isArray(rows) && rows.length){
+          const cols = Object.keys(rows[0]);
+          html += '<table><thead><tr>' + cols.map(c=>`<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+          for(const r of rows.slice(0, MAX_ROWS))
+            html += '<tr>' + cols.map(c=>`<td class="${typeof r[c]==='number'?'num':''}">${fmt(r[c])}</td>`).join('') + '</tr>';
+          html += '</tbody></table>';
+          if(rows.length > MAX_ROWS) html += `<div class="trunc">Showing ${MAX_ROWS} of ${rows.length} rows — full list in the Excel export.</div>`;
+        }
+        html += '</div>';
+      }
+      const box = $('results'); box.innerHTML = html; box.style.display = 'block';
+    }
+
+    // export
+    $('btnExport').addEventListener('click', () => {
+      const res = state.result; if(!res) return;
+      const wb = XLSX.utils.book_new();
+      const summary = config.summaryRows(res.totals, settings, res, config.checkMeta).slice();
+      if(!config.summaryOwnsChecks){
+        for(const [key, title] of config.checkMeta.map(m=>[m[0],m[1]]))
+          summary.push({ Item:`${title} — flagged`, Value: res.checks[key] === null ? 'Disabled' : res.checks[key] === 'nofile' ? 'Not run' : res.checks[key] === 'noconfig' ? 'Not configured' : res.checks[key].length });
+      }
+      const sumWs = XLSX.utils.json_to_sheet(summary);
+      sumWs['!cols'] = [{wch:46},{wch:22},{wch:11}];
+      for(const ref of Object.keys(sumWs)){
+        if(ref[0] === '!' || ref[0] !== 'B') continue;
+        const c = sumWs[ref];
+        if(c && typeof c.v === 'number' && Number.isFinite(c.v) && !Number.isInteger(c.v)) c.z = '#,##0.00';
+      }
+      XLSX.utils.book_append_sheet(wb, sumWs, 'Summary');
+      for(const [key, title] of config.checkMeta.map(m=>[m[0],m[1]])){
+        const data = res.checks[key];
+        const rows = data === null ? [{ Result:'Check disabled in settings' }]
+          : data === 'nofile' ? [{ Result:'Not run — optional file not uploaded' }]
+          : data === 'noconfig' ? [{ Result:'Not configured — import your settings file (Settings → Import settings)' }]
+          : data.length ? data : [{ Result:'Pass — no discrepancies' }];
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), title.replace(/[\\/?*\[\]:]/g,'').slice(0,31));
+      }
+      if(typeof config.extraSheets === 'function'){
+        for(const sh of (config.extraSheets(res, settings) || [])){
+          const ws = sh.aoa ? XLSX.utils.aoa_to_sheet(sh.aoa) : XLSX.utils.json_to_sheet(sh.rows || []);
+          XLSX.utils.book_append_sheet(wb, ws, String(sh.name).replace(/[\\/?*\[\]:]/g,'').slice(0,31));
+        }
+      }
+      const fname = typeof config.exportFilename === 'function'
+        ? config.exportFilename(res, settings) : config.exportFilename;
+      XLSX.writeFile(wb, fname);
+    });
+
+    // ---- optional Firebase gate: login required, settings synced to Firestore ----
+    // config.firebase = { config: {...firebase web config}, doc: 'toolname' }
+    // Settings live in Firestore collection 'verification_settings', one doc per tool,
+    // readable/writable only by authenticated users (see README for the security rules).
+    if(config.firebase){
+      const wrap = document.querySelector('.wrap');
+      wrap.style.display = 'none';
+
+      const login = document.createElement('div');
+      login.className = 'login-screen'; login.id = 'loginScreen';
+      login.innerHTML = `
+        <div class="login-card">
+          <div class="login-brand">Purest Nest</div>
+          <div class="login-sub">${document.title || 'Bill Verification'}</div>
+          <label class="login-label" for="liEmail">Email</label>
+          <input class="login-input" id="liEmail" type="email" placeholder="you@thepurestgroup.com" autocomplete="email">
+          <label class="login-label" for="liPw">Password</label>
+          <input class="login-input" id="liPw" type="password" placeholder="\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" autocomplete="current-password">
+          <button class="btn-login" id="liBtn" type="button">Sign in</button>
+          <div class="login-err" id="liErr"></div>
+          <a class="login-home" href="../">\u2190 All tools</a>
+        </div>`;
+      document.body.appendChild(login);
+
+      function loadScript(src){ return new Promise((ok, bad) => {
+        const el = document.createElement('script'); el.src = src;
+        el.onload = ok; el.onerror = () => bad(new Error('failed: ' + src));
+        document.head.appendChild(el);
+      }); }
+
+      const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+      const ready = (typeof firebase !== 'undefined')
+        ? Promise.resolve()
+        : loadScript(SDK+'app-compat.js').then(()=>loadScript(SDK+'auth-compat.js')).then(()=>loadScript(SDK+'firestore-compat.js'));
+
+      ready.then(() => {
+        if(!firebase.apps || !firebase.apps.length) firebase.initializeApp(config.firebase.config);
+        const auth = firebase.auth();
+        const doc = firebase.firestore().collection('verification_settings').doc(config.firebase.doc);
+        const liErr = $('liErr'), liBtn = $('liBtn');
+
+        function doLogin(){
+          const email = $('liEmail').value.trim(), pw = $('liPw').value;
+          if(!email || !pw){ liErr.textContent = 'Please enter email and password.'; return; }
+          liBtn.disabled = true; liBtn.textContent = 'Signing in\u2026'; liErr.textContent = '';
+          auth.setPersistence(firebase.auth.Auth.Persistence.SESSION)
+            .then(() => auth.signInWithEmailAndPassword(email, pw))
+            .catch(e => {
+              liErr.textContent = (e && (e.code === 'auth/invalid-credential' || e.code === 'auth/wrong-password' || e.code === 'auth/user-not-found'))
+                ? 'Incorrect email or password.' : 'Sign in failed. Please try again.';
+              liBtn.disabled = false; liBtn.textContent = 'Sign in';
+            });
+        }
+        liBtn.addEventListener('click', doLogin);
+        $('liPw').addEventListener('keydown', e => { if(e.key === 'Enter') doLogin(); });
+
+        // 2h inactivity sign-out (same policy as the MY Order Processing Tool)
+        const INACT = 2*60*60*1000; let inactT = null;
+        const bump = () => { if(inactT) clearTimeout(inactT); inactT = setTimeout(() => auth.signOut(), INACT); };
+        const EVS = ['mousemove','keydown','mousedown','touchstart','scroll','click'];
+        function watch(on){ EVS.forEach(ev => on ? document.addEventListener(ev, bump, {passive:true}) : document.removeEventListener(ev, bump)); if(on) bump(); else if(inactT){ clearTimeout(inactT); inactT = null; } }
+
+        let bar = null;
+        auth.onAuthStateChanged(user => {
+          if(user){
+            remotePush = s => doc.set({ payload: JSON.stringify(s), updatedAt: new Date().toISOString(), updatedBy: user.email || '' })
+              .then(() => { hideError(); setIoMsg('\u2713 Saved and synced'); })
+              .catch(err => {
+                setIoMsg('Saved locally \u2014 sync failed');
+                showError('Settings saved on this browser but did NOT sync to Firebase (' + (err && err.code ? err.code : 'error') + '). '
+                  + 'If this says permission-denied, add the verification_settings rule in Firestore Rules and try again.');
+              });
+            doc.get().then(snap => {
+              if(snap.exists){
+                const base = JSON.parse(JSON.stringify(config.defaults));
+                const raw = snap.data();
+                let r = raw;
+                if(typeof raw.payload === 'string'){ try{ r = JSON.parse(raw.payload); }catch(e){ r = {}; } }
+                settings = { ...base, ...r, enabled: { ...(base.enabled||{}), ...(r.enabled||{}) } };
+                saveSettings(config.settingsKey, settings);   // local cache of the synced copy
+              }
+              showTool(user);
+            }).catch(() => { setIoMsg('Firebase unreachable \u2014 using local settings copy'); showTool(user); });
+          }else{
+            remotePush = null; watch(false);
+            if(bar){ bar.remove(); bar = null; }
+            wrap.style.display = 'none'; login.style.display = 'flex';
+            liBtn.disabled = false; liBtn.textContent = 'Sign in';
+          }
+        });
+
+        function setIoMsg(txt){ const m = $('settingsIoMsg'); if(m){ m.textContent = txt; setTimeout(() => { m.textContent = ''; }, 4000); } }
+        function showTool(user){
+          login.style.display = 'none'; wrap.style.display = '';
+          if(!bar){
+            bar = document.createElement('div'); bar.className = 'authbar';
+            bar.innerHTML = `<a class="auth-home" href="../">\u2190 All tools</a><span class="auth-user"></span><button type="button" class="ghost auth-out">Sign out</button>`;
+            wrap.insertBefore(bar, wrap.firstChild);
+            bar.querySelector('.auth-out').addEventListener('click', () => auth.signOut());
+          }
+          bar.querySelector('.auth-user').textContent = user.email || '';
+          watch(true);
+        }
+      }).catch(() => {
+        const liErr = document.getElementById('liErr');
+        if(liErr) liErr.textContent = 'Cannot reach Firebase \u2014 check your connection and reload.';
+      });
+    }
+  }
+
+  return { num, makeFmt, parseCSV, csvToObjects, loadSettings, saveSettings, initApp };
+})();
+if(typeof window !== 'undefined'){ window.VK = VK; }
+
+
+</script>
+<script>
+/*
+   Inspire (PH) Fulfilment Bill Verification — app logic
+   Bill model (calibrated on the Nov 2026 bill, exact to the centavo):
+     fulfilment per order = weight-tier fee (≤1 / ≤3 / ≤5 kg) or bulky ₱/kg above the top tier,
+                            + additional-item fee for each unit beyond the included count
+     boxes   = boxes used × Table D price per box code
+     returns = % of the order's fulfilment fee (≤ threshold kg) or a flat bulky-return fee
+     VAS     = qty × rate, rate-checked against Table A where a contract rate exists
+     storage = manual adjustment lines — surfaced only (checked manually by the team)
+   Contract rates are NOT in this file: they live in the private settings file and sync via Firebase.
+*/
+
+function num(v){ if(typeof v === 'number') return v; const n = parseFloat(String(v ?? '').replace(/[,₱\s]/g,'')); return isNaN(n) ? 0 : n; }
+function cleanId(v){ return String(v ?? '').replace(/[\t'"]/g,'').trim(); }
+function r2(x){ return Math.round((x + Number.EPSILON) * 100) / 100; }
+
+function csvToObjects(text){
+  text = String(text).replace(/^﻿/, '');
+  const rows = []; let row = [], field = '', q = false;
+  for(let i = 0; i < text.length; i++){
+    const c = text[i];
+    if(q){ if(c === '"'){ if(text[i+1] === '"'){ field += '"'; i++; } else q = false; } else field += c; }
+    else if(c === '"') q = true;
+    else if(c === ','){ row.push(field); field = ''; }
+    else if(c === '\n' || c === '\r'){ if(c === '\r' && text[i+1] === '\n') i++; row.push(field); field = ''; if(row.length > 1 || row[0] !== '') rows.push(row); row = []; }
+    else field += c;
+  }
+  if(field !== '' || row.length){ row.push(field); rows.push(row); }
+  if(!rows.length) return [];
+  const hdr = rows[0].map(h => h.trim());
+  return rows.slice(1).map(r => { const o = {}; hdr.forEach((h,i) => o[h] = (r[i] === undefined ? '' : r[i])); return o; });
+}
+function keyGet(row, name){
+  if(row[name] !== undefined) return row[name];
+  for(const k of Object.keys(row)) if(k.trim().toLowerCase() === name.toLowerCase()) return row[k];
+  return '';
+}
+
+/* ---------- bill parser ---------- */
+function headerIdx(rows, first){ return rows.findIndex(r => String(r[0]).trim() === first); }
+
+function parseBill(wb){
+  const find = re => wb.SheetNames.find(n => re.test(n.trim()));
+  const sumName = find(/invoice summary/i), ordName = find(/^orders$/i), itemName = find(/order items/i);
+  if(!sumName || !ordName || !itemName) throw new Error('Not an Inspire billing breakdown (expected Invoice Summary, Orders and Order Items tabs)');
+  const aoa = (n, raw = true) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1, defval:'', raw });
+  // Long-ID guard: order ids are taken from the cell TEXT (raw:false), never the numeric value. An id stored
+  // as a number past 15 digits is already rounded (TikTok 586922935270933839 -> ...800) and cannot be trusted.
+  let unreadable = 0;
+  const idOf = (rawRow, txtRow, j) => {
+    const v = rawRow[j], t = cleanId(txtRow[j]);
+    return { id:t, bad: SCI_NOTATION.test(t) || (typeof v === 'number' && !Number.isSafeInteger(v)) };
+  };
+
+  const S = aoa(sumName);
+  const bill = { period:String((S[0]||[])[0]||'').replace(/^.*—\s*/,'').trim(), lines:[], servicesSubtotal:null, subtotal:null, vat:null, total:null, orders:[], items:new Map() };
+  const h = headerIdx(S, 'Charge');
+  const lastNum = r => { for(let j = r.length-1; j >= 1; j--) if(r[j] !== '' && !isNaN(num(r[j]))) return num(r[j]); return null; };
+  for(let i = h+1; i < S.length; i++){
+    const r = S[i]; const c0 = String(r[0]).trim(); if(!c0) continue;
+    if(/^services subtotal/i.test(c0)){ bill.servicesSubtotal = lastNum(r); continue; }
+    if(/^subtotal/i.test(c0)){ bill.subtotal = lastNum(r); continue; }
+    if(/^vat/i.test(c0)){ bill.vat = lastNum(r); const m = /vat\s*([\d.]+)\s*%/i.exec(c0); bill.vatRateBilled = m ? Number(m[1]) : null; continue; }
+    if(/^total payable/i.test(c0)){ bill.total = lastNum(r); continue; }
+    if(bill.servicesSubtotal !== null) continue;          // anything after the subtotal block is not a charge line
+    if(r[4] === '' && r[1] === '') continue;
+    bill.lines.push({ charge:c0, qty:num(r[1]), unit:String(r[2]).trim(), rate:num(r[3]), amount:num(r[4]) });
+  }
+
+  const O = aoa(ordName), OT = aoa(ordName, false); const oh = headerIdx(O, 'Invoice'); const OH = O[oh].map(x => String(x).trim());
+  const col = name => OH.findIndex(x => x.toLowerCase().startsWith(name.toLowerCase()));
+  const ci = { inv:col('Invoice'), date:col('Date'), ch:col('Channel'), size:col('Size'), units:col('Units'), skus:col('SKUs'),
+               base:col('Base fee'), addl:col('Addl items'), pack:col('Packaging fee'), fee:col('Fulfillment fee'), val:col('Order value'), ret:col('Returned') };
+  for(let i = oh+1; i < O.length; i++){
+    const r = O[i]; const { id:inv, bad } = idOf(r, OT[i] || [], ci.inv);
+    if(!inv || /^total$/i.test(inv)) continue;
+    if(bad) unreadable++;
+    bill.orders.push({ inv, idUnreadable: bad, date:String(r[ci.date]).slice(0,10), channel:String(r[ci.ch]).trim(), size:String(r[ci.size]).trim(),
+      units:num(r[ci.units]), base:num(r[ci.base]), addl:num(r[ci.addl]), pack:num(r[ci.pack]), fee:num(r[ci.fee]),
+      value:num(r[ci.val]), returned:/^yes$/i.test(String(r[ci.ret]).trim()) });
+  }
+
+  const I = aoa(itemName), IT = aoa(itemName, false); const ih = headerIdx(I, 'Invoice'); const IH = I[ih].map(x => String(x).trim());
+  const ic = n => IH.findIndex(x => x.toLowerCase().startsWith(n.toLowerCase()));
+  const ii = { inv:ic('Invoice'), sku:ic('SKU'), qty:ic('Qty'), wt:ic('Unit weight') };
+  for(let i = ih+1; i < I.length; i++){
+    const r = I[i]; const inv = idOf(r, IT[i] || [], ii.inv).id; if(!inv) continue;
+    if(!bill.items.has(inv)) bill.items.set(inv, []);
+    bill.items.get(inv).push({ sku:String(r[ii.sku]).trim(), qty:num(r[ii.qty]), wt:r[ii.wt] === '' ? null : num(r[ii.wt]) });
+  }
+  bill.unreadableIds = unreadable;
+  return bill;
+}
+
+/* ---------- export parsers: each returns { ids:Map(id -> status), corrupted, badIds } ----------
+   An id in scientific notation ("5.86922E+17") means the file was opened and saved in Excel: the tail
+   digits are gone and cannot be recovered. That export is then reported as unreadable ONCE, instead of
+   every billed order for its platform being flagged as missing. */
+const SCI_NOTATION = /^\d+(\.\d+)?e[+-]?\d+$/i;
+function exportResult(ids, bad, sample){ return { ids, corrupted: bad > 0, badIds: bad, badSample: sample }; }
+
+function parseShopee(wb){
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'', raw:false });
+  const ids = new Map(); let bad = 0, sample = '';
+  for(const r of rows){
+    const id = cleanId(keyGet(r,'Order ID'));
+    if(SCI_NOTATION.test(id)){ bad++; sample = sample || id; continue; }
+    if(id && !ids.has(id)) ids.set(id, String(keyGet(r,'Order Status')).trim());
+  }
+  return exportResult(ids, bad, sample);
+}
+function parseLazada(wb){
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'', raw:false });
+  const ids = new Map(); let bad = 0, sample = '';
+  for(const r of rows){
+    const id = cleanId(keyGet(r,'orderNumber'));
+    if(SCI_NOTATION.test(id)){ bad++; sample = sample || id; continue; }
+    if(id && !ids.has(id)) ids.set(id, String(keyGet(r,'status')).trim());
+  }
+  return exportResult(ids, bad, sample);
+}
+function parseTiktok(text){
+  const ids = new Map(); let bad = 0, sample = '';
+  for(const r of csvToObjects(text)){
+    const id = cleanId(keyGet(r,'Order ID'));
+    if(SCI_NOTATION.test(id)){ bad++; sample = sample || id; continue; }   // tested BEFORE the digit filter, or a damaged file silently reads as empty
+    if(/^\d{15,20}$/.test(id) && !ids.has(id)) ids.set(id, cleanId(keyGet(r,'Order Status')));
+  }
+  return exportResult(ids, bad, sample);
+}
+function parseShopify(text){
+  const ids = new Map(); let bad = 0, sample = '';
+  for(const r of csvToObjects(text)){
+    const raw = cleanId(keyGet(r,'Id'));
+    if(!raw) continue;
+    if(SCI_NOTATION.test(raw)){ bad++; sample = sample || raw; continue; }      // "1.91387E+13" — Excel truncated the 14-digit Id
+    if(/^\d{10,}$/.test(raw) && !ids.has(raw)){
+      const cancelled = !!cleanId(keyGet(r,'Cancelled at'));
+      ids.set(raw, cancelled ? 'cancelled' : (cleanId(keyGet(r,'Fulfillment Status')) || 'unfulfilled'));
+    }
+  }
+  return exportResult(ids, bad, sample);
+}
+
+/* status classification shared by all platforms */
+const CANCELLED = /cancel/i;
+const PENDING = /to ship|unpaid|pending|packed|ready|unfulfilled|awaiting|processing/i;
+
+const PLATFORMS = [
+  { key:'shopee',    label:'Shopee',        pattern:/^\d{6}(?=[A-Z0-9]*[A-Z])[A-Z0-9]{8}$/i },   // fallback only: an uploaded export that contains the ID decides first (a rare all-digit Shopee ID is resolved that way)
+  { key:'lazada',    label:'Lazada',        pattern:/^\d{16}$/ },
+  { key:'tiktok',    label:'TikTok',        pattern:/^\d{18}$/ },
+  { key:'shopifyPH', label:'Shopify PH',    pattern:/^\d{14}$/ },
+  { key:'shopifySG', label:'Shopify SGPH',  pattern:/^\d{14}$/ },
+];
+
+/* ---------- defaults (no contract data) ---------- */
+const DEFAULT_SETTINGS = {
+  tolerance: 0.01,
+  vatRate: 12,
+  weightTiers: [],        // [{ maxKg, fee }] ascending — Table C (private settings file)
+  bulkyPerKg: 0,
+  includedItems: 0,      // contract terms below live in the private settings file
+  addlItemFee: 0,
+  addlOnBulky: true,      // contract silent — billed this way; bulky orders with extra-item fees are listed for review
+  boxes: [],              // [{ code, name, price }] — Table D
+  returnsPct: 0,
+  returnsBulkyKg: 0,
+  returnsBulkyFee: 0,
+  vasCard: [],            // [{ key, rate }] — Table A; matched when the VAS line contains the key
+  enabled: { lineArithmetic:true, fulfilment:true, reconciliation:true, boxes:true, returns:true,
+             vasKnown:true, vasUnknown:true, bulkyAddl:true, duplicates:true,
+             billedNotInExport:true, exportNotBilled:true, cancelledBilled:true, notShippedYet:true,
+             manualOrders:true, manualLines:true, otherLines:true },
+};
+
+/* Every summary line belongs to exactly one category — first match wins, so no line is counted twice.
+   Anything that matches none lands in 'other' and is listed, so a new fee type can't hide in the subtotal. */
+const LINE_CATS = [
+  ['box',    /^box costs/i],
+  ['fulfil', /^fulfil/i],
+  ['return', /^return/i],
+  ['vas',    /^vas/i],
+  ['manual', /manual adjustment|storage|pending/i],
+];
+function classify(line){ for(const [k, re] of LINE_CATS) if(re.test(line.charge)) return k; return 'other'; }
+
+// Surfaced for review rather than counted as issues (ℹ in the summary, excluded from the verdict).
+const INFO_CHECKS = new Set(['vasUnknown','bulkyAddl','manualOrders','manualLines','otherLines','notShippedYet']);
+
+const CHECK_META = [
+  ['reconciliation','Invoice reconciliation','Orders tab fulfilment total vs the fulfilment lines on the summary; box and return counts vs the Orders tab; summary lines vs the services subtotal; VAT and total payable.'],
+  ['lineArithmetic','Summary line arithmetic','Every summary line: quantity × rate must equal the amount (lines billed at rate 0, such as returns, are checked separately).'],
+  ['fulfilment','Fulfilment fee per order','Each order recomputed from its item weights against Table C: weight-tier fee (or ₱/kg above the top tier) plus the additional-item fee beyond the included items. Base, extra-item and total are compared separately.'],
+  ['boxes','Box prices vs Table D','Each box line’s unit price must equal the contract price for its box code; total boxes billed cannot exceed billed orders.'],
+  ['returns','Returns management','Returned orders re-priced from the contract: % of the order’s fulfilment fee, or the flat bulky-return fee above the weight threshold. Count and amount compared with the summary.'],
+  ['vasKnown','VAS rates vs Table A','VAS lines with a contract rate are rate-checked; over- or under-billing is flagged with the variance.'],
+  ['duplicates','Duplicate orders','Same order billed more than once on the Orders tab.'],
+  ['billedNotInExport','Billed but not in order export','Billed orders missing from the uploaded export for their platform. Platforms without an uploaded export are counted, not flagged.'],
+  ['cancelledBilled','Billed but cancelled on platform','Billed orders that the platform export shows as cancelled and that are not marked Returned on the Orders tab — likely cancelled before dispatch, so the fulfilment fee (and its box) should not apply. Query Inspire.'],
+  ['exportNotBilled','Shipped but not billed','Shipped/completed orders in the uploaded exports with no line on the bill. Cancelled and not-yet-shipped orders are excluded.'],
+  ['notShippedYet','Not shipped yet','Orders still waiting to ship in the uploaded exports (to ship / packed / unfulfilled) — expected on next month’s bill.','info'],
+  ['otherLines','Other lines (not covered by any check)','Summary lines that are not box, fulfilment, return, VAS or storage/manual lines. A new fee type shows up here instead of hiding inside the subtotal.','info'],
+  ['vasUnknown','VAS not on rate card','VAS lines without a contract rate (e.g. kitting — "to be discussed") — confirm the agreed price with Inspire.','info'],
+  ['bulkyAddl','Extra-item fee on bulky orders','Orders above the top weight tier that were also charged the additional-item fee. The contract does not say whether this applies to bulky orders — confirm with Inspire.','info'],
+  ['manualOrders','Manual orders','Orders entered manually (MANUAL_ references) — not from a sales channel, review the charge basis.','info'],
+  ['manualLines','Manual & storage lines (not verified)','Lines marked as manual adjustments, storage and pending lines — checked manually by the team, listed so the total reconciles.','info'],
+];
+
+/* ---------- verification ---------- */
+function orderWeight(bill, inv){
+  const its = bill.items.get(inv); if(!its) return null;
+  let w = 0; for(const it of its){ if(it.wt === null) return null; w += it.wt * it.qty; }
+  return w;
+}
+function expectedBase(w, s){
+  const tiers = s.weightTiers;
+  for(const t of tiers) if(w <= t.maxKg + 1e-9) return { fee:t.fee, label:`≤${t.maxKg}kg`, bulky:false };
+  return { fee:r2(w * s.bulkyPerKg), label:'bulky', bulky:true };
+}
+
+function runVerification(bill, exp, settings){
+  const s = settings, on = s.enabled, TOL = s.tolerance;
+  const res = { checks:{}, totals:{} };
+  const orders = bill.orders;
+  const fulfilConfigured = (s.weightTiers||[]).length > 0 && s.bulkyPerKg > 0;
+
+  // platform of each billed order: an uploaded export that contains it wins, else the number pattern
+  const platformOf = inv => {
+    if(/^MANUAL/i.test(inv)) return 'manual';
+    for(const p of PLATFORMS){ const e = exp[p.key]; if(e && e.ids.has(inv)) return p.key; }
+    for(const p of PLATFORMS) if(p.pattern.test(inv)) return p.key === 'shopifySG' ? 'shopifyPH' : p.key;
+    return 'other';
+  };
+  const plat = new Map(orders.map(o => [o.inv, platformOf(o.inv)]));
+  const isShopify = k => k === 'shopifyPH' || k === 'shopifySG';
+  const cat = new Map(bill.lines.map(l => [l, classify(l)]));
+  const linesOf = k => bill.lines.filter(l => cat.get(l) === k);
+  const sumAmt = ls => r2(ls.reduce((t,l) => t + l.amount, 0));
+
+  // 1. Summary line arithmetic
+  res.checks.lineArithmetic = !on.lineArithmetic ? null :
+    bill.lines.filter(l => l.rate > 0 && Math.abs(r2(l.qty * l.rate) - l.amount) > Math.max(TOL, 0.05))
+      .map(l => ({ 'Charge':l.charge, 'Qty':l.qty, 'Rate (₱)':l.rate, 'Billed (₱)':l.amount,
+        'Expected (₱)':r2(l.qty*l.rate), 'Difference (₱)':r2(l.amount - l.qty*l.rate) }));
+
+  // 2. Fulfilment per order
+  const detail = [];
+  if(on.fulfilment && !fulfilConfigured){ res.checks.fulfilment = 'noconfig'; }
+  else if(on.fulfilment){
+    const rows = [];
+    for(const o of orders){
+      const w = orderWeight(bill, o.inv);
+      if(w === null){
+        rows.push({ 'Order':o.inv, 'Units':o.units, 'Weight (kg)':'', 'Billed fee (₱)':o.fee, 'Note':'No item weights on the Order Items tab — cannot recompute' });
+        detail.push({ 'Order':o.inv, 'Platform':plat.get(o.inv), 'Weight (kg)':'', 'Status':'Cannot verify' });
+        continue;
+      }
+      const b = expectedBase(w, s);
+      const extra = Math.max(0, o.units - s.includedItems);
+      const expAddl = (b.bulky && !s.addlOnBulky) ? 0 : r2(extra * s.addlItemFee);
+      const expFee = r2(b.fee + expAddl);
+      const bad = [];
+      if(Math.abs(o.base - b.fee) > TOL) bad.push(`base ₱${o.base} vs ₱${b.fee} (${b.label})`);
+      if(Math.abs(o.addl - expAddl) > TOL) bad.push(`extra items ₱${o.addl} vs ₱${expAddl}`);
+      if(Math.abs(o.fee - (o.base + o.addl)) > TOL) bad.push(`fee ≠ base + extra items`);
+      const status = bad.length ? 'MISMATCH' : 'Verified';
+      detail.push({ 'Order':o.inv, 'Platform':plat.get(o.inv), 'Date':o.date, 'Units':o.units, 'Weight (kg)':r2(w*1000)/1000,
+        'Tier':b.label, 'Billed base (₱)':o.base, 'Expected base (₱)':b.fee, 'Billed extra (₱)':o.addl,
+        'Expected extra (₱)':expAddl, 'Billed fee (₱)':o.fee, 'Expected fee (₱)':expFee, 'Status':status });
+      if(bad.length) rows.push({ 'Order':o.inv, 'Units':o.units, 'Weight (kg)':r2(w*1000)/1000, 'Billed fee (₱)':o.fee,
+        'Expected fee (₱)':expFee, 'Variance (₱)':r2(o.fee - expFee), 'Note':bad.join('; ') });
+    }
+    res.checks.fulfilment = rows;
+  } else res.checks.fulfilment = null;
+  res.fulfilDetail = detail;
+
+  // 3. Boxes
+  const boxLines = linesOf('box');
+  const boxCount = boxLines.reduce((t,l) => t + l.qty, 0);
+  if(on.boxes && !(s.boxes||[]).length) res.checks.boxes = 'noconfig';
+  else if(on.boxes){
+    const rows = [];
+    for(const l of boxLines){
+      const m = /\(([A-Z0-9]+)/i.exec(l.charge); const code = m ? m[1].toUpperCase() : '';
+      const card = s.boxes.find(b => String(b.code).toUpperCase() === code);
+      if(!card) rows.push({ 'Charge':l.charge, 'Boxes':l.qty, 'Billed price (₱)':l.rate, 'Contract price (₱)':'', 'Variance (₱)':'', 'Note':'Box code not on Table D — confirm with Inspire' });
+      else if(Math.abs(card.price - l.rate) > TOL) rows.push({ 'Charge':l.charge, 'Boxes':l.qty, 'Billed price (₱)':l.rate,
+        'Contract price (₱)':card.price, 'Variance (₱)':r2((l.rate - card.price)*l.qty), 'Note': l.rate > card.price ? 'Billed above contract' : 'Billed below contract' });
+    }
+    if(boxCount > orders.length) rows.push({ 'Charge':'All box lines', 'Boxes':boxCount, 'Note':`More boxes billed (${boxCount}) than orders on the bill (${orders.length}) — query Inspire` });
+    res.checks.boxes = rows;
+  } else res.checks.boxes = null;
+
+  // 4. Returns
+  const retLines = linesOf('return');
+  const retBilled = r2(retLines.reduce((t,l) => t + l.amount, 0)), retCount = retLines.reduce((t,l) => t + l.qty, 0);
+  const returned = orders.filter(o => o.returned);
+  if(on.returns && !(s.returnsPct > 0)) res.checks.returns = 'noconfig';
+  else if(on.returns){
+    const rows = [];
+    let expTotal = 0;
+    for(const o of returned){
+      const w = orderWeight(bill, o.inv);
+      expTotal += (w !== null && w > s.returnsBulkyKg) ? s.returnsBulkyFee : o.fee * s.returnsPct / 100;
+    }
+    expTotal = r2(expTotal);
+    if(retCount !== returned.length) rows.push({ 'Item':'Returned orders', 'Billed':retCount, 'Expected':returned.length, 'Difference':retCount - returned.length, 'Note':'Return lines on the summary do not match the orders flagged Returned on the Orders tab' });
+    if(Math.abs(retBilled - expTotal) > Math.max(TOL, 0.05)) rows.push({ 'Item':'Return fees (₱)', 'Billed':retBilled, 'Expected':expTotal, 'Difference':r2(retBilled - expTotal), 'Note':`Expected = ${s.returnsPct}% of each returned order’s fulfilment fee (₱${s.returnsBulkyFee} if over ${s.returnsBulkyKg} kg)` });
+    res.checks.returns = rows;
+  } else res.checks.returns = null;
+
+  // 5/6. VAS
+  const vasLines = linesOf('vas');
+  const vasMatch = l => { const d = l.charge.toUpperCase(); for(const c of (s.vasCard||[])) if(c.key && d.includes(String(c.key).toUpperCase())) return c; return null; };
+  if(on.vasKnown && !(s.vasCard||[]).length) res.checks.vasKnown = 'noconfig';
+  else if(on.vasKnown){
+    res.checks.vasKnown = vasLines.filter(l => { const c = vasMatch(l); return c && Math.abs(c.rate - l.rate) > TOL; })
+      .map(l => { const c = vasMatch(l); return { 'Charge':l.charge, 'Qty':l.qty, 'Billed rate (₱)':l.rate, 'Contract rate (₱)':c.rate,
+        'Variance (₱)':r2((l.rate - c.rate)*l.qty), 'Note': l.rate > c.rate ? 'Billed above contract' : 'Billed below contract' }; });
+  } else res.checks.vasKnown = null;
+  res.checks.vasUnknown = !on.vasUnknown ? null :
+    vasLines.filter(l => !vasMatch(l)).map(l => ({ 'Charge':l.charge, 'Qty':l.qty, 'Rate (₱)':l.rate, 'Amount (₱)':l.amount,
+      'Note':'No contract rate — confirm the agreed price with Inspire' }));
+
+  // 7. Bulky orders with extra-item fee
+  if(!on.bulkyAddl) res.checks.bulkyAddl = null;
+  else if(!fulfilConfigured) res.checks.bulkyAddl = 'noconfig';
+  else res.checks.bulkyAddl = orders.filter(o => { const w = orderWeight(bill, o.inv); return w !== null && expectedBase(w, s).bulky && o.addl > 0; })
+    .map(o => ({ 'Order':o.inv, 'Units':o.units, 'Weight (kg)':r2(orderWeight(bill,o.inv)*1000)/1000, 'Base (₱)':o.base, 'Extra items (₱)':o.addl,
+      'Note':'Bulky order also charged the extra-item fee — contract unclear' }));
+
+  // 8. Manual orders / manual & storage lines
+  res.checks.manualOrders = !on.manualOrders ? null :
+    orders.filter(o => plat.get(o.inv) === 'manual' || plat.get(o.inv) === 'other')
+      .map(o => ({ 'Order':o.inv, 'Date':o.date, 'Units':o.units, 'Fulfilment fee (₱)':o.fee, 'Note':'Not a sales-channel order — review' }));
+  res.checks.manualLines = !on.manualLines ? null :
+    linesOf('manual')
+      .map(l => ({ 'Charge':l.charge, 'Qty':l.qty, 'Unit':l.unit, 'Rate (₱)':l.rate, 'Amount (₱)':l.amount, 'Note':'Not verified by the tool — check manually' }));
+  res.checks.otherLines = !on.otherLines ? null :
+    linesOf('other')
+      .map(l => ({ 'Charge':l.charge, 'Qty':l.qty, 'Unit':l.unit, 'Rate (₱)':l.rate, 'Amount (₱)':l.amount, 'Note':'New line type — no check covers it. Confirm what it is with Inspire.' }));
+
+  // 9. Duplicates
+  if(on.duplicates){
+    const c = new Map(); for(const o of orders) c.set(o.inv, (c.get(o.inv)||0)+1);
+    res.checks.duplicates = orders.filter(o => c.get(o.inv) > 1).map(o => ({ 'Order':o.inv, 'Date':o.date, 'Fulfilment fee (₱)':o.fee, 'Note':'Order billed more than once' }));
+  } else res.checks.duplicates = null;
+
+  // 10/11. Coverage
+  const uploaded = PLATFORMS.filter(p => exp[p.key]);
+  const damaged = uploaded.filter(p => exp[p.key].corrupted);
+  const shopifyUploaded = uploaded.filter(p => isShopify(p.key));
+  // a billed Shopify order can sit in either store's export, so both must be readable to call one "missing"
+  const shopifyUsable = shopifyUploaded.length > 0 && shopifyUploaded.every(p => !exp[p.key].corrupted);
+  const usableFor = k => isShopify(k) ? shopifyUsable : !!(exp[k] && !exp[k].corrupted);
+  const statusOf = (k, id) => isShopify(k)
+    ? shopifyUploaded.map(p => exp[p.key].ids.get(id)).find(v => v !== undefined)
+    : exp[k].ids.get(id);
+  const labelOf = k => isShopify(k) ? 'Shopify' : ((PLATFORMS.find(p => p.key === k)||{}).label || k);
+  const billedSet = new Set(orders.map(o => o.inv));
+  const platCounts = {}; for(const o of orders){ const k = isShopify(plat.get(o.inv)) ? 'shopify' : plat.get(o.inv); platCounts[k] = (platCounts[k]||0)+1; }
+
+  // one warning row per unreadable file, instead of one false flag per order
+  const damagedRows = damaged.map(p => ({ 'Order':`⚠ ${p.label} export`, 'Platform':p.label,
+    'Note':`${exp[p.key].badIds} order id(s) are in scientific notation (e.g. ${exp[p.key].badSample}) — the file was opened and saved in Excel, so the last digits are lost. `
+      + (isShopify(p.key) ? 'Shopify orders from both stores are not matched. ' : `${p.label} orders are not matched. `)
+      + 'Download the export again and upload it without opening it.' }));
+  const billIdRow = bill.unreadableIds ? [{ 'Order':'⚠ Billing breakdown', 'Platform':'',
+    'Note':`${bill.unreadableIds} order id(s) on the Orders tab are stored as long numbers or in scientific notation, so their last digits cannot be trusted. Those orders are not matched against the exports — ask Inspire for a copy with the Invoice column as text.` }] : [];
+
+  if(on.billedNotInExport && !uploaded.length) res.checks.billedNotInExport = 'nofile';
+  else if(on.billedNotInExport){
+    const rows = [...damagedRows, ...billIdRow];
+    const seen = new Set();
+    for(const o of orders){
+      if(seen.has(o.inv) || o.idUnreadable) continue; seen.add(o.inv);
+      const k = plat.get(o.inv);
+      if(!usableFor(k)) continue;                                   // no readable export: counted as unchecked, not flagged
+      if(statusOf(k, o.inv) === undefined){
+        const lbl = labelOf(k);
+        rows.push({ 'Order':o.inv, 'Platform':lbl, 'Date':o.date, 'Fulfilment fee (₱)':o.fee,
+          'Note': isShopify(k) ? 'Not found in either Shopify export — check the export period or query Inspire'
+                               : `Not found in the ${lbl} export — check the export period or query Inspire` });
+      }
+    }
+    res.checks.billedNotInExport = rows;
+  } else res.checks.billedNotInExport = null;
+
+  // billed orders the platform says were cancelled (returned orders excluded — a failed delivery is often "cancelled")
+  let cancelledFee = 0;
+  if(on.cancelledBilled && !uploaded.length) res.checks.cancelledBilled = 'nofile';
+  else if(on.cancelledBilled){
+    const rows = [];
+    const seen = new Set();
+    for(const o of orders){
+      if(seen.has(o.inv) || o.idUnreadable || o.returned) continue; seen.add(o.inv);
+      const k = plat.get(o.inv);
+      if(!usableFor(k)) continue;
+      const st = statusOf(k, o.inv);
+      if(st && CANCELLED.test(st)){
+        cancelledFee += o.fee;
+        rows.push({ 'Order':o.inv, 'Platform':labelOf(k), 'Date':o.date, 'Platform status':st, 'Fulfilment fee (₱)':o.fee,
+          'Note':'Cancelled on the platform, not marked Returned, but billed — its box is billed too (not itemised per order)' });
+      }
+    }
+    res.checks.cancelledBilled = rows;
+  } else res.checks.cancelledBilled = null;
+  cancelledFee = r2(cancelledFee);
+
+  // exports -> bill: shipped-but-not-billed is an issue; not-yet-shipped is expected next month
+  const notBilled = [], pending = [];
+  for(const p of uploaded){
+    const e = exp[p.key];
+    if(e.corrupted || bill.unreadableIds) continue;
+    for(const [id, st] of e.ids){
+      if(billedSet.has(id) || CANCELLED.test(st)) continue;
+      if(PENDING.test(st)) pending.push({ 'Order':id, 'Platform':p.label, 'Status':st, 'Note':'Not shipped yet — expect it on next month’s bill' });
+      else notBilled.push({ 'Order':id, 'Platform':p.label, 'Status':st, 'Note':'Shipped but not on this bill — if another warehouse fulfilled it this is expected; otherwise query Inspire' });
+    }
+  }
+  if(on.exportNotBilled && !uploaded.length) res.checks.exportNotBilled = 'nofile';
+  else if(on.exportNotBilled) res.checks.exportNotBilled = [...damagedRows, ...billIdRow, ...notBilled];
+  else res.checks.exportNotBilled = null;
+  if(on.notShippedYet && !uploaded.length) res.checks.notShippedYet = 'nofile';
+  else res.checks.notShippedYet = on.notShippedYet ? pending : null;
+
+  // 12. Reconciliation
+  const fulLines = linesOf('fulfil');
+  const fulBilled = sumAmt(fulLines);
+  const ordFeeSum = r2(orders.reduce((t,o) => t + o.fee, 0));
+  const linesSum = r2(bill.lines.reduce((t,l) => t + l.amount, 0));
+  if(on.reconciliation){
+    const rows = [];
+    const add = (item, a, b, note, tol) => { if(a !== null && b !== null && Math.abs(a - b) > (tol ?? Math.max(TOL, 0.05))) rows.push({ 'Item':item, 'Detail':a, 'Summary':b, 'Difference':r2(a - b), 'Note':note }); };
+    add('Fulfilment fees (₱)', ordFeeSum, fulBilled, 'Orders tab total does not equal the fulfilment lines on the summary (a few centavos of rounding is tolerated)', 0.5);
+    add('Services subtotal (₱)', linesSum, bill.servicesSubtotal, 'Summary lines do not add up to the services subtotal');
+    if(bill.subtotal !== null && bill.vat !== null){
+      const expVat = r2(bill.subtotal * s.vatRate / 100);
+      add(`VAT ${s.vatRate}% (₱)`, expVat, bill.vat, 'VAT differs from the contract rate on the subtotal — check whether any line is VAT-exempt');
+      add('Total payable (₱)', r2(bill.subtotal + bill.vat), bill.total, 'Subtotal + VAT does not equal total payable');
+    }
+    if(bill.servicesSubtotal !== null && bill.subtotal !== null) add('Subtotal (₱)', bill.servicesSubtotal, bill.subtotal, 'Services subtotal and ex-VAT subtotal differ');
+    res.checks.reconciliation = rows;
+  } else res.checks.reconciliation = null;
+
+  res.totals = {
+    period: bill.period, orders: orders.length, ordFeeSum, fulBilled, boxCount,
+    boxAmount: sumAmt(boxLines),
+    vasAmount: sumAmt(vasLines),
+    vasUnknownAmount: sumAmt(vasLines.filter(l => !vasMatch(l))),
+    manualAmount: sumAmt(linesOf('manual')),
+    otherAmount: sumAmt(linesOf('other')), otherN: linesOf('other').length,
+    linesSum, servicesSubtotal: bill.servicesSubtotal,
+    returnsN: returned.length, retBilled,
+    subtotal: bill.subtotal, vat: bill.vat, total: bill.total,
+    cancelledFee, unreadableIds: bill.unreadableIds || 0,
+    bulkyAddlAmount: Array.isArray(res.checks.bulkyAddl) ? r2(res.checks.bulkyAddl.reduce((t,r) => t + r['Extra items (₱)'], 0)) : 0,
+    platCounts,
+    unchecked: ['shopee','lazada','tiktok'].filter(k => platCounts[k] && !usableFor(k)).map(k => `${k} ${platCounts[k]}`)
+      .concat(platCounts.shopify && !shopifyUsable ? [`shopify ${platCounts.shopify}`] : []).join(' · '),
+  };
+  return res;
+}
+
+/* ---------- settings UI ---------- */
+const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const tierRow = t => `<tr><td><input class="t-max num" type="number" step="0.01" value="${esc(t.maxKg)}"></td><td><input class="t-fee num" type="number" step="0.01" value="${esc(t.fee)}"></td><td><button type="button" class="row-x" title="Remove">×</button></td></tr>`;
+const boxRow = b => `<tr><td><input class="b-code" value="${esc(b.code)}"></td><td><input class="b-name" value="${esc(b.name)}"></td><td><input class="b-price num" type="number" step="0.01" value="${esc(b.price)}"></td><td><button type="button" class="row-x" title="Remove">×</button></td></tr>`;
+const vasRow = c => `<tr><td><input class="v-key" value="${esc(c.key)}"></td><td><input class="v-rate num" type="number" step="0.01" value="${esc(c.rate)}"></td><td><button type="button" class="row-x" title="Remove">×</button></td></tr>`;
+
+function settingsRender(s, panel){
+  const $ = sel => panel.querySelector(sel);
+  $('#setTol').value = s.tolerance; $('#setVat').value = s.vatRate;
+  $('#setBulky').value = s.bulkyPerKg; $('#setIncl').value = s.includedItems; $('#setAddl').value = s.addlItemFee;
+  $('#setAddlBulky').checked = !!s.addlOnBulky;
+  $('#setRetPct').value = s.returnsPct; $('#setRetKg').value = s.returnsBulkyKg; $('#setRetFee').value = s.returnsBulkyFee;
+  $('#tierTable tbody').innerHTML = (s.weightTiers||[]).map(tierRow).join('');
+  $('#boxTable tbody').innerHTML = (s.boxes||[]).map(boxRow).join('');
+  $('#vasTable tbody').innerHTML = (s.vasCard||[]).map(vasRow).join('');
+  $('#checkToggles').innerHTML = CHECK_META.map(([k,t]) => `<label><input type="checkbox" data-check="${k}" ${s.enabled[k]?'checked':''}>${t}</label>`).join('');
+  $('#btnAddTier').onclick = () => $('#tierTable tbody').insertAdjacentHTML('beforeend', tierRow({ maxKg:'', fee:'' }));
+  $('#btnAddBox').onclick = () => $('#boxTable tbody').insertAdjacentHTML('beforeend', boxRow({ code:'', name:'', price:'' }));
+  $('#btnAddVas').onclick = () => $('#vasTable tbody').insertAdjacentHTML('beforeend', vasRow({ key:'', rate:'' }));
+  for(const id of ['#tierTable','#boxTable','#vasTable'])
+    $(id).onclick = e => { if(e.target.classList.contains('row-x')) e.target.closest('tr').remove(); };
+}
+function settingsReadForm(panel, s){
+  const $ = sel => panel.querySelector(sel);
+  s.tolerance = Number($('#setTol').value) || 0; s.vatRate = Number($('#setVat').value) || 0;
+  s.bulkyPerKg = Number($('#setBulky').value) || 0; s.includedItems = Number($('#setIncl').value) || 0; s.addlItemFee = Number($('#setAddl').value) || 0;
+  s.addlOnBulky = $('#setAddlBulky').checked;
+  s.returnsPct = Number($('#setRetPct').value) || 0; s.returnsBulkyKg = Number($('#setRetKg').value) || 0; s.returnsBulkyFee = Number($('#setRetFee').value) || 0;
+  const tiers = [];
+  for(const tr of panel.querySelectorAll('#tierTable tbody tr')){
+    const maxKg = Number(tr.querySelector('.t-max').value), fee = Number(tr.querySelector('.t-fee').value);
+    if(maxKg > 0 && fee > 0) tiers.push({ maxKg, fee });
+  }
+  tiers.sort((a,b) => a.maxKg - b.maxKg); s.weightTiers = tiers;
+  const boxes = [];
+  for(const tr of panel.querySelectorAll('#boxTable tbody tr')){
+    const code = tr.querySelector('.b-code').value.trim(); if(!code) continue;
+    boxes.push({ code, name:tr.querySelector('.b-name').value.trim(), price:Number(tr.querySelector('.b-price').value) || 0 });
+  }
+  s.boxes = boxes;
+  const vas = [];
+  for(const tr of panel.querySelectorAll('#vasTable tbody tr')){
+    const key = tr.querySelector('.v-key').value.trim(); if(!key) continue;
+    vas.push({ key, rate:Number(tr.querySelector('.v-rate').value) || 0 });
+  }
+  s.vasCard = vas;
+  for(const cb of panel.querySelectorAll('#checkToggles input')) s.enabled[cb.dataset.check] = cb.checked;
+  return true;
+}
+
+/* ---------- dashboard / summary / extra sheets ---------- */
+function dashboard(t, c, fmt){
+  // every non-informational check counts, including the order-coverage ones
+  const iss = CHECK_META.map(m => m[0]).filter(k => !INFO_CHECKS.has(k))
+    .reduce((n,k) => n + (Array.isArray(c[k]) ? c[k].length : 0), 0);
+  const pc = t.platCounts;
+  return [
+    { label:'Total payable (₱)', value:fmt(t.total), note:`subtotal ${fmt(t.subtotal)} · VAT ${fmt(t.vat)}` },
+    { label:'Orders billed', value:fmt(t.orders), note:`shopee ${pc.shopee||0} · lazada ${pc.lazada||0} · tiktok ${pc.tiktok||0} · shopify ${pc.shopify||0}${pc.manual?` · manual ${pc.manual}`:''}` },
+    { label:'Fulfilment (₱)', value:fmt(t.fulBilled), note:`boxes ${fmt(t.boxCount)} = ₱${fmt(t.boxAmount)} · returns ${t.returnsN} = ₱${fmt(t.retBilled)}` },
+    { label:'For review (₱)', value:fmt(r2(t.vasUnknownAmount + t.manualAmount)), note:`VAS without contract rate ₱${fmt(t.vasUnknownAmount)} · storage/manual ₱${fmt(t.manualAmount)}` },
+    { label:'Issues', value:iss, note: t.unchecked ? `not matched (no usable export): ${t.unchecked}` : 'rates, arithmetic, reconciliation, order coverage' },
+  ];
+}
+
+/* "NOVEMBER 2026" -> "Nov2026" for the export filename */
+function periodSlug(period){
+  const m = /([A-Za-z]{3})[A-Za-z]*\s+(\d{4})/.exec(String(period || ''));
+  return m ? m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() + m[2] : '';
+}
+
+/* ---- summary sheet: sectioned, reconciling, worst-first (this tool owns the check rows) ---- */
+function summaryRows(t, s, res, checkMeta){
+  const money = v => (v == null || v === '' ? '' : +(+v).toFixed(2));
+  const blank = { Item:'', Value:'', Verified:'' };
+  const head  = txt => ({ Item:txt, Value:'', Verified:'' });
+  const row   = (i, v, ver) => ({ Item:i, Value:v, Verified: ver === undefined ? '' : ver });
+  const ok    = d => Math.abs(d) <= Math.max(+s.tolerance || 0, 0.05) ? 'OK' : 'CHECK';
+  const colSum = (key, col) => { const r = res.checks[key]; return Array.isArray(r) ? r2(r.reduce((n,x) => n + (typeof x[col] === 'number' ? x[col] : 0), 0)) : 0; };
+  const rows  = [];
+
+  rows.push(head('INSPIRE FULFILMENT BILL VERIFICATION'));
+  rows.push(row('Billing period', t.period));
+  rows.push(row('Generated', new Date().toLocaleString('en-PH')));
+  rows.push(row('Orders billed', t.orders));
+  const counts = (checkMeta||[]).map(m => [m[0], m[1], res.checks[m[0]]]);
+  const flagged = counts.filter(c => Array.isArray(c[2]) && c[2].length && !INFO_CHECKS.has(c[0]));
+  const flaggedLines = flagged.reduce((n,c) => n + c[2].length, 0);
+  rows.push(row('Verdict', flagged.length ? `${flaggedLines} line(s) flagged across ${flagged.length} check(s)` : 'All checks passed'));
+  rows.push(blank);
+
+  // Composition: every summary line falls in exactly one category, so these must add up to the services subtotal.
+  rows.push(head('RECONCILIATION (₱)'));
+  rows.push(row('Box costs', money(t.boxAmount)));
+  rows.push(row('Fulfilment (summary lines)', money(t.fulBilled)));
+  rows.push(row('Return management', money(t.retBilled)));
+  rows.push(row('VAS', money(t.vasAmount)));
+  rows.push(row('Storage / manual adjustments', money(t.manualAmount)));
+  rows.push(row(`Other lines — not covered by any check (${t.otherN})`, money(t.otherAmount), t.otherN ? 'CHECK' : 'OK'));
+  rows.push(row('Sum of categories', money(t.linesSum)));
+  rows.push(row('Services subtotal on the bill', money(t.servicesSubtotal)));
+  if(t.servicesSubtotal != null) rows.push(row('Difference', money(t.linesSum - t.servicesSubtotal), ok(t.linesSum - t.servicesSubtotal)));
+  rows.push(row('Fulfilment — Orders tab total', money(t.ordFeeSum)));
+  rows.push(row('Difference vs fulfilment lines', money(t.ordFeeSum - t.fulBilled), Math.abs(t.ordFeeSum - t.fulBilled) <= 0.5 ? 'OK' : 'CHECK'));
+  rows.push(row('Subtotal ex-VAT', money(t.subtotal)));
+  if(t.subtotal != null && t.vat != null){
+    const expVat = r2(t.subtotal * s.vatRate / 100);
+    rows.push(row(`VAT expected (${s.vatRate}%)`, money(expVat)));
+    rows.push(row('VAT billed', money(t.vat), ok(t.vat - expVat)));
+    rows.push(row('Total payable', money(t.total), t.total != null ? ok(t.subtotal + t.vat - t.total) : ''));
+  }
+  rows.push(blank);
+
+  rows.push(head('MONEY AT RISK (₱) — positive = billed above contract'));
+  rows.push(row('Fulfilment fee variance', colSum('fulfilment', 'Variance (₱)')));
+  rows.push(row('Box price variance', colSum('boxes', 'Variance (₱)')));
+  rows.push(row('VAS rate variance', colSum('vasKnown', 'Variance (₱)')));
+  const retRow = Array.isArray(res.checks.returns) ? res.checks.returns.find(r => r.Item === 'Return fees (₱)') : null;
+  rows.push(row('Return fee difference', retRow ? retRow.Difference : 0));
+  rows.push(row('Billed but cancelled on platform (fulfilment only, boxes extra)', money(t.cancelledFee)));
+  rows.push(row('Billed but not in order export (fulfilment)', colSum('billedNotInExport', 'Fulfilment fee (₱)')));
+  rows.push(row('For review — VAS without contract rate', money(t.vasUnknownAmount)));
+  rows.push(row('For review — storage / manual (not verified)', money(t.manualAmount)));
+  rows.push(row('For review — extra-item fees on bulky orders', money(t.bulkyAddlAmount)));
+  rows.push(blank);
+
+  rows.push(head('ORDER COVERAGE — billed orders by platform'));
+  const pc = t.platCounts || {};
+  rows.push(row('Shopee', pc.shopee || 0));
+  rows.push(row('Lazada', pc.lazada || 0));
+  rows.push(row('TikTok', pc.tiktok || 0));
+  rows.push(row('Shopify (PH + SGPH)', pc.shopify || 0));
+  rows.push(row('Manual / unclassified', (pc.manual || 0) + (pc.other || 0)));
+  rows.push(row('Unchecked — no readable export', t.unchecked || 'none'));
+  if(t.unreadableIds) rows.push(row('Order ids unreadable on the bill', t.unreadableIds, 'CHECK'));
+  rows.push(blank);
+
+  rows.push(head('CHECKS — worst first · tick Verified once reviewed'));
+  const rank = c => Array.isArray(c[2]) ? -c[2].length : 1;
+  counts.slice().sort((a,b) => rank(a) - rank(b)).forEach(([key, title, data]) => {
+    const isFlagged = Array.isArray(data) && data.length;
+    const value = data === null ? 'Disabled' : data === 'nofile' ? 'Not run' : data === 'noconfig' ? 'Not configured' : data.length;
+    const mark = isFlagged ? (INFO_CHECKS.has(key) ? 'ℹ ' : '⚠ ') : (Array.isArray(data) ? '✓ ' : '– ');
+    rows.push({ Item: mark + title, Value: value, Verified: isFlagged ? '' : 'n/a' });
+  });
+  rows.push(blank);
+
+  rows.push(head('RULES APPLIED'));
+  rows.push(row('VAT rate', s.vatRate + '%'));
+  rows.push(row('Tolerance', '₱ ' + s.tolerance));
+  (s.weightTiers||[]).forEach(x => rows.push(row(`Fulfilment — order up to ${x.maxKg} kg`, money(x.fee))));
+  rows.push(row('Fulfilment — bulky, above top tier (₱/kg)', money(s.bulkyPerKg)));
+  rows.push(row('Items included per order', s.includedItems));
+  rows.push(row('Fee per additional item', money(s.addlItemFee)));
+  rows.push(row('Additional-item fee applies to bulky orders', s.addlOnBulky ? 'Yes' : 'No'));
+  (s.boxes||[]).forEach(b => rows.push(row(`Box ${b.code}${b.name ? ' — ' + b.name : ''}`, money(b.price))));
+  rows.push(row('Returns — % of fulfilment fee', s.returnsPct + '%'));
+  rows.push(row(`Returns — flat fee above ${s.returnsBulkyKg} kg`, money(s.returnsBulkyFee)));
+  (s.vasCard||[]).forEach(c => rows.push(row(`VAS — ${c.key}`, money(c.rate))));
+  return rows;
+}
+function extraSheets(res){
+  return (res.fulfilDetail && res.fulfilDetail.length) ? [{ name:'Fulfilment check (all orders)', rows:res.fulfilDetail }] : [];
+}
+
+/* Warn on the upload card the moment a damaged export is dropped, instead of only after "Run verification".
+   Lives outside the VK kit on purpose: the kit's upload handler only sets the .file text and the 'loaded' class. */
+function markDrop(dropId, result){
+  const drop = document.getElementById(dropId);
+  if(!drop) return result;
+  let w = drop.querySelector('.warn');
+  if(!w){ w = document.createElement('div'); w.className = 'warn'; drop.querySelector('.file').after(w); }
+  if(result && result.corrupted){
+    drop.classList.add('bad');
+    w.textContent = `⚠ ${result.badIds.toLocaleString('en-PH')} order Ids damaged by Excel (e.g. ${result.badSample}). `
+      + 'Download the export again and upload it without opening it.';
+  }else{
+    drop.classList.remove('bad');
+    w.textContent = '';
+  }
+  return result;
+}
+
+/* ---------- wiring ---------- */
+if(typeof document !== 'undefined' && typeof VK !== 'undefined'){
+  VK.initApp({
+    firebase: {
+      config: { apiKey:"AIzaSyDM3-Ob02qPFG0Wp67o9iWsohuw6hj3VhE", authDomain:"purest-logx-tools.firebaseapp.com",
+                projectId:"purest-logx-tools", storageBucket:"purest-logx-tools.firebasestorage.app",
+                messagingSenderId:"684066133614", appId:"1:684066133614:web:26c955f62ec49bb88fb87f" },
+      doc: 'inspire',
+    },
+    settingsKey: 'inspireVerifySettings_v1',
+    defaults: DEFAULT_SETTINGS,
+    locale: 'en-PH',
+    summaryOwnsChecks: true,
+    exportFilename: res => { const p = periodSlug(res && res.totals && res.totals.period); return 'Inspire_Verification' + (p ? '_' + p : '') + '.xlsx'; },
+    noFileLabel: 'Not run — no order export uploaded',
+    maxRows: 100,
+    uploads: [
+      { dropId:'dropBill', fileId:'fileBill', key:'bill', read:'buffer', parser:buf => parseBill(XLSX.read(buf,{type:'array'})) },
+      { dropId:'dropShopee', fileId:'fileShopee', key:'shopee', read:'buffer', parser:buf => markDrop('dropShopee', parseShopee(XLSX.read(buf,{type:'array'}))) },
+      { dropId:'dropLazada', fileId:'fileLazada', key:'lazada', read:'buffer', parser:buf => markDrop('dropLazada', parseLazada(XLSX.read(buf,{type:'array'}))) },
+      { dropId:'dropTiktok', fileId:'fileTiktok', key:'tiktok', read:'text', parser:t => markDrop('dropTiktok', parseTiktok(t)) },
+      { dropId:'dropShopifyPH', fileId:'fileShopifyPH', key:'shopifyPH', read:'text', parser:t => markDrop('dropShopifyPH', parseShopify(t)) },
+      { dropId:'dropShopifySG', fileId:'fileShopifySG', key:'shopifySG', read:'text', parser:t => markDrop('dropShopifySG', parseShopify(t)) },
+    ],
+    runReady: state => !!state.bill,
+    verify: (state, settings) => runVerification(state.bill,
+      { shopee:state.shopee||null, lazada:state.lazada||null, tiktok:state.tiktok||null, shopifyPH:state.shopifyPH||null, shopifySG:state.shopifySG||null }, settings),
+    checkMeta: CHECK_META,
+    dashboard, summaryRows,
+    settingsForm: { render: settingsRender, read: settingsReadForm },
+    extraSheets,
+  });
+}
+
+</script>
+</body>
+</html>
