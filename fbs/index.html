@@ -103,7 +103,7 @@ td{border-bottom:1px solid var(--border);padding:6px 8px;vertical-align:top}
 </head>
 <body>
 <div class="wrap">
-  <h1>FBS MY Invoice Verification<span class="version">v2.2.5</span></h1>
+  <h1>FBS MY Invoice Verification<span class="version">v2.3.0</span></h1>
   <div class="sub">Verifies the FBS monthly charging report against your Shopee order export — fulfilment fees, coverage, quantities, storage, and summary reconciliation.</div>
 
   <div class="uploads">
@@ -383,10 +383,19 @@ const VK = (function(){
     $('btnExport').addEventListener('click', () => {
       const res = state.result; if(!res) return;
       const wb = XLSX.utils.book_new();
-      const summary = config.summaryRows(res.totals, settings).slice();
-      for(const [key, title] of config.checkMeta.map(m=>[m[0],m[1]]))
-        summary.push({ Item:`${title} — flagged`, Value: res.checks[key] === null ? 'Disabled' : res.checks[key] === 'nofile' ? 'Not run' : res.checks[key] === 'noconfig' ? 'Not configured' : res.checks[key].length });
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), 'Summary');
+      const summary = config.summaryRows(res.totals, settings, res, config.checkMeta).slice();
+      if(!config.summaryOwnsChecks){
+        for(const [key, title] of config.checkMeta.map(m=>[m[0],m[1]]))
+          summary.push({ Item:`${title} — flagged`, Value: res.checks[key] === null ? 'Disabled' : res.checks[key] === 'nofile' ? 'Not run' : res.checks[key] === 'noconfig' ? 'Not configured' : res.checks[key].length });
+      }
+      const sumWs = XLSX.utils.json_to_sheet(summary);
+      sumWs['!cols'] = [{wch:52},{wch:20},{wch:11}];
+      for(const ref of Object.keys(sumWs)){
+        if(ref[0] === '!' || ref[0] !== 'B') continue;
+        const c = sumWs[ref];
+        if(c && typeof c.v === 'number' && Number.isFinite(c.v) && !Number.isInteger(c.v)) c.z = '#,##0.00';
+      }
+      XLSX.utils.book_append_sheet(wb, sumWs, 'Summary');
       for(const [key, title] of config.checkMeta.map(m=>[m[0],m[1]])){
         const data = res.checks[key];
         const rows = data === null ? [{ Result:'Check disabled in settings' }]
@@ -401,7 +410,9 @@ const VK = (function(){
           XLSX.utils.book_append_sheet(wb, ws, String(sh.name).replace(/[\\/?*\[\]:]/g,'').slice(0,31));
         }
       }
-      XLSX.writeFile(wb, config.exportFilename);
+      const fname = typeof config.exportFilename === 'function'
+        ? config.exportFilename(res, settings) : config.exportFilename;
+      XLSX.writeFile(wb, fname);
     });
 
     // ---- optional Firebase gate: login required, settings synced to Firestore ----
@@ -836,6 +847,7 @@ function runVerification(charging, ordersById, prevOrdersById, aging, settings){
     chargedLines: charged.length, chargedUnits: charged.reduce((s,l)=>s+l.qty,0),
     billedBeforeTax: charging.summary.beforeTax, billedAfterTax: charging.summary.afterTax,
     detailFulfilment, subFulfilment, detailStorage, storageFees: charging.summary.storageFees,
+    subFeeRows: charging.subFees.map(r => ({ name: String(r['Sub Fee Name']||'').trim(), amount: num(r['Amount before Tax']) })),
   };
   return res;
 }
@@ -914,17 +926,128 @@ function dashboard(t, c, fmt){
     { label:'To investigate', value:investigate + len('reconciliation'), note:'unmatched lines & summary mismatches' },
   ];
 }
-function summaryRows(t, s){
-  return [
-    { Item:'CR ID', Value:t.crId }, { Item:'Period', Value:`${t.periodStart} to ${t.periodEnd}` },
-    { Item:'Billed before tax (RM)', Value:t.billedBeforeTax },
-    { Item:'Billed after tax (RM)', Value:t.billedAfterTax },
-    { Item:'Charged lines', Value:t.chargedLines }, { Item:'Charged units', Value:t.chargedUnits },
-    { Item:'Fulfilment detail total (RM)', Value:t.detailFulfilment },
-    { Item:'Fulfilment Sub Fee Summary total (RM)', Value:t.subFulfilment },
-    { Item:'Storage detail total after waive (RM)', Value:t.detailStorage },
-    { Item:'Rules', Value:`Tax ${s.taxRate}% \u00b7 Tolerance RM${s.tolerance} \u00b7 Storage \u00f7${s.storageDivisor>0?s.storageDivisor:'days-in-month (auto)'} \u00b7 Tiers: ${s.tiers.map(x=>`${x.name} RM${x.rate}`).join(', ')}` },
-  ];
+/* ---- billing period: read from the charging report (YYYY-MM-DD), no date inputs needed ---- */
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function periodPart(v){
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ''));
+  return m ? { y:+m[1], m:+m[2], day:+m[3] } : null;
+}
+function periodLabel(from, to){
+  const a = periodPart(from), b = periodPart(to);
+  if(a && b){
+    if(a.y === b.y && a.m === b.m) return `${a.day}\u2013${b.day} ${MON[a.m-1]} ${a.y}`;
+    if(a.y === b.y) return `${a.day} ${MON[a.m-1]} \u2013 ${b.day} ${MON[b.m-1]} ${a.y}`;
+    return `${a.day} ${MON[a.m-1]} ${a.y} \u2013 ${b.day} ${MON[b.m-1]} ${b.y}`;
+  }
+  const o = a || b; return o ? `${o.day} ${MON[o.m-1]} ${o.y}` : '';
+}
+function periodSlug(from, to){
+  const a = periodPart(from), b = periodPart(to);
+  const pad = n => String(n).padStart(2,'0');
+  if(a && b){
+    if(a.m === b.m && a.y === b.y) return `${MON[a.m-1]}${pad(a.day)}-${pad(b.day)}`;
+    return `${MON[a.m-1]}${pad(a.day)}-${MON[b.m-1]}${pad(b.day)}`;
+  }
+  const o = a || b; return o ? `${MON[o.m-1]}${pad(o.day)}` : '';
+}
+
+// No FBS check is informational by design; kept so the verdict/marker code matches the other tools.
+const INFO_CHECKS = new Set();
+
+/* ---- summary sheet: sectioned, reconciling, worst-first (this tool owns the check rows) ---- */
+function summaryRows(t, s, res, checkMeta){
+  const r2 = v => +(+v).toFixed(2);
+  const money = v => (v == null || v === '' ? '' : r2(v));
+  const blank = { Item:'', Value:'', Verified:'' };
+  const head  = txt => ({ Item:txt, Value:'', Verified:'' });
+  const row   = (i, v, ver) => ({ Item:i, Value:v, Verified: ver === undefined ? '' : ver });
+  const ok    = d => Math.abs(d) <= Math.max(+s.tolerance || 0, 0.05) ? 'OK' : 'CHECK';
+  const rowsOf = key => Array.isArray(res.checks[key]) ? res.checks[key] : [];
+  const colSum = (key, col, pick) => r2(rowsOf(key).filter(pick || (() => true))
+    .reduce((n,x) => n + (typeof x[col] === 'number' ? x[col] : 0), 0));
+  const rows  = [];
+
+  rows.push(head('FBS MY INVOICE VERIFICATION'));
+  rows.push(row('CR ID', t.crId));
+  const per = periodLabel(t.periodStart, t.periodEnd);
+  if(per) rows.push(row('Billing period', per));
+  rows.push(row('Generated', new Date().toLocaleString('en-MY')));
+  rows.push(row('Charged lines', t.chargedLines));
+  rows.push(row('Charged units', t.chargedUnits));
+  const counts = (checkMeta||[]).map(m => [m[0], m[1], res.checks[m[0]]]);
+  const flagged = counts.filter(c => Array.isArray(c[2]) && c[2].length && !INFO_CHECKS.has(c[0]));
+  const flaggedLines = flagged.reduce((n,c) => n + c[2].length, 0);
+  rows.push(row('Verdict', flagged.length
+    ? `${flaggedLines} line(s) flagged across ${flagged.length} check(s)`
+    : 'All checks passed'));
+  rows.push(blank);
+
+  // FBS reconciles detail sheets against the Sub Fee Summary. Every sub fee is listed on its own,
+  // and the difference against the report's before-tax amount is the remainder: a fee category
+  // missing from the sub fee list shows up there instead of hiding inside the total.
+  rows.push(head('RECONCILIATION (RM)'));
+  const subs = (t.subFeeRows || []).filter(f => f.name && !/total/i.test(f.name));
+  subs.forEach(f => rows.push(row(`Sub fee \u2014 ${f.name}`, money(f.amount))));
+  const subSum = r2(subs.reduce((n,f) => n + f.amount, 0));
+  rows.push(row('Sum of sub fees', money(subSum)));
+  rows.push(row('Amount before tax on the report', money(t.billedBeforeTax)));
+  rows.push(row('Difference \u2014 not explained by the sub fees', money(subSum - t.billedBeforeTax), ok(subSum - t.billedBeforeTax)));
+  rows.push(row('Fulfilment \u2014 detail sheets', money(t.detailFulfilment)));
+  rows.push(row('Fulfilment \u2014 Sub Fee Summary', money(t.subFulfilment)));
+  rows.push(row('Fulfilment \u2014 difference', money(t.detailFulfilment - t.subFulfilment), ok(t.detailFulfilment - t.subFulfilment)));
+  rows.push(row('Storage (after waive) \u2014 aging detail', money(t.detailStorage)));
+  rows.push(row('Storage \u2014 report Storage Fees', money(t.storageFees)));
+  rows.push(row('Storage \u2014 difference', money(t.detailStorage - t.storageFees), ok(t.detailStorage - t.storageFees)));
+  rows.push(row('Amount after tax on the report', money(t.billedAfterTax)));
+  const taxBilled = r2(t.billedAfterTax - t.billedBeforeTax);
+  const taxPct = t.billedBeforeTax ? (taxBilled / t.billedBeforeTax * 100).toFixed(2) + '%' : 'n/a';
+  rows.push(row(`Tax billed (implied ${taxPct} of before-tax amount)`, money(taxBilled)));
+  rows.push(blank);
+
+  rows.push(head('MONEY AT RISK (RM) \u2014 positive = billed above contract'));
+  const over = x => typeof x['Difference (RM)'] === 'number' && x['Difference (RM)'] > 0;
+  const under = x => typeof x['Difference (RM)'] === 'number' && x['Difference (RM)'] < 0;
+  rows.push(row(`Rate variance \u2014 over card (${rowsOf('rate').filter(over).length} lines)`, colSum('rate', 'Difference (RM)', over)));
+  rows.push(row(`Rate variance \u2014 under card (${rowsOf('rate').filter(under).length} lines)`, colSum('rate', 'Difference (RM)', under)));
+  rows.push(row('Rate variance \u2014 net', colSum('rate', 'Difference (RM)')));
+  rows.push(row(`Tier overcharge (${rowsOf('tier').length} lines)`, colSum('tier', 'Overcharge (RM)')));
+  rows.push(row(`Tax variance (${rowsOf('tax').length} lines)`,
+    r2(rowsOf('tax').reduce((n,x) => n + (+x['Charged after Tax (RM)'] || 0) - (+x['Expected after Tax (RM)'] || 0), 0))));
+  rows.push(row(`Storage fee variance (${rowsOf('storage').length} lines)`, colSum('storage', 'Difference (RM)')));
+  // duplicates lists every copy; only the copies after the first are money at risk
+  const dupGroups = new Map();
+  for(const x of rowsOf('duplicates')){
+    const k = x['Order SN'] + '|' + x['MTSKU ID'];
+    if(!dupGroups.has(k)) dupGroups.set(k, []);
+    dupGroups.get(k).push(+x['Fee (RM)'] || 0);
+  }
+  let dupExtra = 0, dupExtraN = 0;
+  for(const fees of dupGroups.values()){ dupExtra += fees.slice(1).reduce((n,f) => n + f, 0); dupExtraN += fees.length - 1; }
+  rows.push(row(`Duplicate charges \u2014 extra copies (${dupExtraN} lines)`, r2(dupExtra)));
+  rows.push(row(`For review \u2014 charged but not in order export (${rowsOf('chargedNotInExport').length} lines)`, colSum('chargedNotInExport', 'Fee (RM)')));
+  rows.push(blank);
+
+  rows.push(head('CHECKS \u2014 worst first \u00b7 tick Verified once reviewed'));
+  const rank = c => Array.isArray(c[2]) ? -c[2].length : 1;
+  counts.slice().sort((a,b) => rank(a) - rank(b)).forEach(([key, title, data]) => {
+    const isFlagged = Array.isArray(data) && data.length;
+    const value = data === null ? 'Disabled'
+      : data === 'nofile' ? 'Not run'
+      : data === 'noconfig' ? 'Not configured'
+      : data.length;
+    const mark = isFlagged ? (INFO_CHECKS.has(key) ? '\u2139 ' : '\u26a0 ')
+      : (Array.isArray(data) ? '\u2713 ' : '\u2013 ');
+    rows.push({ Item: mark + title, Value: value, Verified: isFlagged ? '' : 'n/a' });
+  });
+  rows.push(blank);
+
+  rows.push(head('RULES APPLIED'));
+  rows.push(row('Tax rate', s.taxRate + '%'));
+  rows.push(row('Tolerance', 'RM ' + s.tolerance));
+  rows.push(row('Storage divisor', s.storageDivisor > 0 ? String(s.storageDivisor) : 'auto \u2014 days in month'));
+  (s.tiers||[]).forEach(x => rows.push(row(
+    `Tier ${x.name} \u2014 longest side ${x.sideInclusive ? '\u2264' : '<'} ${x.maxSide} cm, \u2264 ${x.maxKg} kg`, money(x.rate))));
+  return rows;
 }
 
 if(typeof document !== 'undefined' && typeof VK !== 'undefined'){
@@ -938,7 +1061,8 @@ if(typeof document !== 'undefined' && typeof VK !== 'undefined'){
     settingsKey: 'fbsVerifySettings_v1',
     defaults: DEFAULT_SETTINGS,
     locale: 'en-MY',
-    exportFilename: 'FBS_Verification.xlsx',
+    summaryOwnsChecks: true,
+    exportFilename: res => { const t = (res && res.totals) || {}; const p = periodSlug(t.periodStart, t.periodEnd); return 'FBS_Verification' + (p ? '_' + p : '') + '.xlsx'; },
     noFileLabel: 'Not run — no aging report uploaded',
     uploads: [
       { dropId:'dropCharging', fileId:'fileCharging', key:'charging', read:'buffer', parser:buf => parseCharging(XLSX.read(buf,{type:'array'})) },
